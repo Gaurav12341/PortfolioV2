@@ -188,16 +188,8 @@ export default function AboutScrollSection() {
       setPortrait(0);
 
       const state = { f: 0 };
-      const tl = gsap.timeline({
-        defaults: { ease: "none" },
-        scrollTrigger: {
-          trigger: wrapRef.current,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: 0.5,
-          invalidateOnRefresh: true,
-        },
-      });
+      // Paused: the ticker below plays it toward the scroll position.
+      const tl = gsap.timeline({ paused: true, defaults: { ease: "none" } });
 
       tl.to(
         state,
@@ -239,10 +231,48 @@ export default function AboutScrollSection() {
         );
       }
 
-      draw(0);
+      /* Follow the scroll with smoothing and a speed cap, so a fast flick
+         (native momentum on phones) still plays every frame instead of
+         snapping to the portrait. */
+      const follow = window.matchMedia("(pointer: coarse)").matches ? sequence.follow.touch : sequence.follow.desktop;
+      let target = 0;
+      let synced = false;
+      const st = ScrollTrigger.create({
+        trigger: wrapRef.current,
+        start: "top top",
+        end: "bottom bottom",
+        onUpdate: (self) => (target = self.progress),
+        onRefresh: (self) => {
+          target = self.progress;
+          // First layout (or a reload mid-page): start where the page is.
+          if (!synced) {
+            synced = true;
+            tl.progress(target);
+          }
+        },
+      });
+      const tick = (_time: number, deltaMs: number) => {
+        const cur = tl.progress();
+        const gap = target - cur;
+        if (Math.abs(gap) < 1e-4) {
+          if (gap !== 0) tl.progress(target);
+          return;
+        }
+        const dt = Math.min(deltaMs, 100) / 1000;
+        const maxStep = follow.maxRate * dt;
+        const step = gap * (1 - Math.exp(-dt / follow.lag));
+        tl.progress(cur + Math.max(-maxStep, Math.min(maxStep, step)));
+      };
+      gsap.ticker.add(tick);
+
+      draw(currentRef.current);
       const onResize = () => draw(currentRef.current);
       window.addEventListener("resize", onResize);
-      return () => window.removeEventListener("resize", onResize);
+      return () => {
+        gsap.ticker.remove(tick);
+        st.kill();
+        window.removeEventListener("resize", onResize);
+      };
     },
     { scope: wrapRef, dependencies: [reduce, mobile] },
   );
@@ -293,7 +323,7 @@ export default function AboutScrollSection() {
     <div
       ref={wrapRef}
       className="relative w-full"
-      style={{ height: reduce ? undefined : `${100 + sequence.scrollVh}svh` }}
+      style={{ height: reduce ? undefined : `${100 + (mobile ? sequence.scrollVhMobile : sequence.scrollVh)}svh` }}
     >
     <section
       ref={sectionRef}
@@ -342,7 +372,7 @@ export default function AboutScrollSection() {
       {/* Scroll hint */}
       {!reduce && (
         <div ref={hintRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center gap-2.5">
-          <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-white/70">Keep scrolling</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-white/85 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]">Keep scrolling</span>
           <span className="relative h-9 w-px overflow-hidden bg-white/25">
             <span className="absolute inset-x-0 top-0 h-1/3 bg-brand [animation:scroll-cue_2.2s_cubic-bezier(0.22,1,0.36,1)_infinite]" />
           </span>

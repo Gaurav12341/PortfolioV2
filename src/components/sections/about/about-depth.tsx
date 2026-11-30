@@ -101,8 +101,8 @@ function Plane({
         transition={{ duration: 0.45, delay: flex ? 0.55 + index * 0.09 : 0 }}
       >
         <span className="text-foreground">{String(index).padStart(2, "0")}</span> · {label}
-        <br />
-        <span className="text-muted-foreground">
+        <br className="hidden md:block" />
+        <span className="hidden text-muted-foreground md:inline">
           z {z > 0 ? "+" : ""}
           {z}px · depth {depth}
         </span>
@@ -155,9 +155,20 @@ export function AboutDepth() {
   const flexRaw = useMotionValue(0);
   const flexSpring = useSpring(flexRaw, { stiffness: 80, damping: 15, mass: 0.9 });
   const amount = reduce ? flexRaw : flexSpring;
-  const rotY = useTransform([amount, px], ([f, p]: number[]) => f * (-30 + p * 14));
-  const rotX = useTransform([amount, py], ([f, p]: number[]) => f * (9 - p * 7));
-  const sceneScale = useTransform(amount, (f) => 1 - f * 0.38);
+  /* Phones (1 = narrow): a steep side-on turn leaves a tall sliver on a
+     390px screen, so they get a gentler turn plus a tilt, which fans the
+     planes out vertically, where the room is. */
+  const narrow = useMotionValue(0);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => narrow.set(mq.matches ? 1 : 0);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [narrow]);
+  const rotY = useTransform([amount, px, narrow], ([f, p, n]: number[]) => f * (n ? -20 : -30 + p * 14));
+  const rotX = useTransform([amount, py, narrow], ([f, p, n]: number[]) => f * (n ? 22 : 9 - p * 7));
+  const sceneScale = useTransform([amount, narrow], ([f, n]: number[]) => 1 - f * (n ? 0.2 : 0.38));
   const rotYText = useTransform(rotY, (v) => `${v.toFixed(1)}°`);
   const rotXText = useTransform(rotX, (v) => `${v.toFixed(1)}°`);
 
@@ -252,7 +263,10 @@ export function AboutDepth() {
                     alt={d.alt}
                     width={d.subject.width}
                     height={d.subject.height}
-                    loading="lazy"
+                    // Not lazy: the 300vh scroll sequence sits right above, and a fast
+                    // flick past it reached this before a lazy image had loaded.
+                    // ~34 KB on phones; low priority so it never competes with the hero.
+                    fetchPriority="low"
                     decoding="async"
                     className="block h-[80svh] w-auto drop-shadow-[0_30px_40px_rgb(60_10_30/0.25)] md:h-[92svh]"
                   />

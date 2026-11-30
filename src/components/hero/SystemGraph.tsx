@@ -91,34 +91,35 @@ const DESKTOP: Layout = {
 };
 
 /**
- * Mobile: 8 nodes hugging the top and bottom edges and the sides, so the
- * text block in the middle stays clear.
+ * Mobile: two straight, readable pipelines instead of a ring of lines round
+ * the edges. Top band (under the nav): the backend path, left → right.
+ * Bottom band (under the proof chips): the RAG path. The text column in the
+ * middle stays clear. y is relative to the padded box (see build()).
  */
 const MOBILE: Layout = {
   nodes: [
-    { id: "gw", x: 0.12, y: 0.0, label: "api-gw" },
-    { id: "producer", x: 0.5, y: 0.02, label: "producer" },
-    { id: "topic", x: 0.86, y: 0.0, label: "orders.topic" },
-    { id: "consumer", x: 0.84, y: 1.0, label: "consumer-grp" },
-    { id: "pg", x: 0.48, y: 0.985, label: "postgres" },
-    { id: "redis", x: 0.12, y: 1.0, label: "redis" },
-    { id: "qdrant", x: 0.98, y: 0.5 },
-    { id: "llm", x: 0.02, y: 0.5 },
+    // backend: api-gw → kafka → worker → postgres
+    { id: "gw", x: 0.08, y: 0, label: "api-gw" },
+    { id: "topic", x: 0.37, y: 0, label: "kafka" },
+    { id: "consumer", x: 0.65, y: 0, label: "worker" },
+    { id: "pg", x: 0.93, y: 0, label: "postgres" },
+    // AI: query → retriever → qdrant → llm
+    { id: "query", x: 0.07, y: 1, label: "query" },
+    { id: "retriever", x: 0.37, y: 1, label: "retriever" },
+    { id: "qdrant", x: 0.66, y: 1, label: "qdrant" },
+    { id: "llm", x: 0.93, y: 1, label: "llm" },
   ],
   edges: [
-    ["gw", "producer"],
-    ["producer", "topic"],
-    ["topic", "qdrant"],
-    ["qdrant", "consumer"],
+    ["gw", "topic"],
+    ["topic", "consumer"],
     ["consumer", "pg"],
-    ["pg", "redis"],
-    ["redis", "llm"],
-    ["llm", "gw"],
+    ["query", "retriever"],
+    ["retriever", "qdrant"],
+    ["qdrant", "llm"],
   ],
   routes: [
-    { path: ["gw", "producer", "topic", "qdrant", "consumer", "pg"], weight: 3 },
-    { path: ["pg", "redis", "llm", "gw"], weight: 2 },
-    { path: ["gw", "producer", "topic"], weight: 1 },
+    { path: ["gw", "topic", "consumer", "pg"], weight: 3 },
+    { path: ["query", "retriever", "qdrant", "llm"], weight: 3 },
   ],
 };
 
@@ -192,8 +193,8 @@ export default function SystemGraph({ className }: { className?: string }) {
       layout = mobile ? MOBILE : DESKTOP;
 
       const padX = mobile ? 20 : 56;
-      const padTop = mobile ? 84 : 96; // clear the nav
-      const padBottom = mobile ? 22 : 56;
+      const padTop = mobile ? 94 : 96; // clear the nav
+      const padBottom = mobile ? 28 : 56;
       ctx.font = labelFont();
 
       const prev = byId;
@@ -264,8 +265,9 @@ export default function SystemGraph({ className }: { className?: string }) {
       let nearest: RNode | null = null;
       let nearestD = mobile ? 0 : 110;
       for (const n of nodes) {
-        n.x0 = n.bx + Math.sin(time * n.freq + n.phase) * n.amp;
-        n.y0 = n.by + Math.cos(time * n.freq * 0.8 + n.phase) * n.amp;
+        const amp = mobile ? n.amp * 0.4 : n.amp; // phones: keep the rows straight
+        n.x0 = n.bx + Math.sin(time * n.freq + n.phase) * amp;
+        n.y0 = n.by + Math.cos(time * n.freq * 0.8 + n.phase) * amp;
         if (pointer.active) {
           const d = Math.hypot(pointer.x - n.x0, pointer.y - n.y0);
           if (d < nearestD) {

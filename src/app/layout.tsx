@@ -11,6 +11,7 @@ import StructuredData from "@/components/common/structured-data";
 import Analytics from "@/components/common/analytics";
 import ConsoleLog from "@/components/common/console-log";
 import CustomCursor from "@/components/ui/custom-cursor";
+import KunaiScrollbar from "@/components/ui/kunai-scrollbar";
 import { IntroGate, introBootScript } from "@/components/common/intro-gate";
 
 /** Dark is the default theme, so the browser UI matches the dark background everywhere. */
@@ -106,6 +107,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <CustomCursor />
+          <KunaiScrollbar />
           <IntroGate />
           <LenisWrapper>
             <Navbar />

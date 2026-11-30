@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AnimatePresence, motion, useScroll, useTransform } from "motion/react";
+import { AnimatePresence, motion, useInView, useScroll, useTransform } from "motion/react";
 import { toast } from "sonner";
 import {
   IconBrandGithub,
@@ -18,6 +18,20 @@ import { CAL_USERNAME, CONTACT_EMAIL, RESUME_PATH, SOCIAL_LINKS } from "@/lib/co
 import { trackResumeDownload } from "@/lib/analytics";
 import { LoadOnView } from "@/components/common/load-on-view";
 import { BookerSkeleton } from "./booker-skeleton";
+import { WorkspaceMotion } from "./workspace-motion";
+
+/** "11:47 PM" in Bengaluru, refreshed every 20s. Null until mounted (no SSR mismatch). */
+function useLocalTime() {
+  const [time, setTime] = useState<string | null>(null);
+  useEffect(() => {
+    const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+    const tick = () => setTime(fmt.format(new Date()));
+    tick();
+    const id = window.setInterval(tick, 20_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return time;
+}
 
 /** Cal.com's embed pulls ~700 KB of third-party JS: fetch it only near the
     booker. The same skeleton covers every wait until Cal is ready. */
@@ -51,6 +65,9 @@ export default function ContactSection() {
   const { scrollYProgress } = useScroll({ target: cardRef, offset: ["start end", "end start"] });
   const cardY = useTransform(scrollYProgress, [0, 1], [24, -24]);
   const imgY = useTransform(scrollYProgress, [0, 1], ["-5%", "5%"]);
+  /** The illustration's motion layer runs only while the card is on screen. */
+  const cardInView = useInView(cardRef, { margin: "80px" });
+  const localTime = useLocalTime();
 
   const copyEmail = async () => {
     try {
@@ -84,20 +101,33 @@ export default function ContactSection() {
             <motion.div ref={cardRef} className="relative" style={reduce ? undefined : { y: cardY }}>
               <div aria-hidden className="absolute -inset-4 rounded-[2.5rem] bg-brand/20 blur-3xl" />
               <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-line bg-surface-solid lg:aspect-[5/4]">
-                <motion.picture className="absolute inset-x-0 -inset-y-[6%] block" style={reduce ? undefined : { y: imgY }}>
-                  <source media="(max-width: 767px)" srcSet={p.srcSmall} />
-                  {/* eslint-disable-next-line @next/next/no-img-element -- art-directed crop inside a parallax card */}
-                  <img
-                    src={p.src}
-                    alt={p.alt}
-                    width={p.width}
-                    height={p.height}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-full object-cover"
-                    style={{ objectPosition: p.focus }}
-                  />
-                </motion.picture>
+                <motion.div className="absolute inset-x-0 -inset-y-[6%]" style={reduce ? undefined : { y: imgY }}>
+                  <picture className="block size-full">
+                    <source media="(max-width: 767px)" srcSet={p.srcSmall} />
+                    <img
+                      src={p.src}
+                      alt={p.alt}
+                      width={p.width}
+                      height={p.height}
+                      loading="lazy"
+                      decoding="async"
+                      className="size-full object-cover"
+                      // must stay centred: the motion layer's `xMidYMid slice` assumes it
+                      style={{ objectPosition: "50% 50%" }}
+                    />
+                  </picture>
+                  {/* moves with the image, so the overlay stays pinned to it */}
+                  {!reduce && <WorkspaceMotion active={cardInView} />}
+                </motion.div>
+
+                {/* local time for whoever is picking a slot (over the empty chair, clear of the scene) */}
+                <p className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/55 px-3 py-1 font-mono text-[11px] text-white/85 backdrop-blur-md">
+                  <span aria-hidden className="relative flex size-1.5">
+                    <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/70" />
+                    <span className="relative size-1.5 rounded-full bg-emerald-400" />
+                  </span>
+                  Bengaluru{localTime ? ` · ${localTime}` : ""} <span className="text-white/50">IST</span>
+                </p>
               </div>
             </motion.div>
 

@@ -19,7 +19,7 @@ export default function Hero() {
       className="relative isolate flex min-h-svh w-full items-center overflow-hidden"
     >
       {/* Background graph. The mask keeps the area behind the text calm. */}
-      <GraphLoader className="absolute inset-0 -z-10 h-full w-full [mask-image:radial-gradient(ellipse_70%_60%_at_50%_45%,rgb(0_0_0/0.18)_0%,rgb(0_0_0/0.55)_55%,#000_100%)] md:[mask-image:radial-gradient(ellipse_42%_58%_at_27%_52%,rgb(0_0_0/0.2)_0%,rgb(0_0_0/0.6)_55%,#000_100%)]" />
+      <GraphLoader className="absolute inset-0 -z-10 h-full w-full [mask-image:linear-gradient(to_bottom,#000_0,#000_116px,rgb(0_0_0/0.12)_146px,rgb(0_0_0/0.12)_calc(100%-64px),#000_calc(100%-38px))] md:[mask-image:radial-gradient(ellipse_42%_58%_at_27%_52%,rgb(0_0_0/0.2)_0%,rgb(0_0_0/0.6)_55%,#000_100%)]" />
 
       {/* Soft fade into the next section */}
       <div

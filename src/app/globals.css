@@ -343,6 +343,93 @@ iframe {
   -webkit-backface-visibility: hidden;
 }
 
+/* ── Kunai scrollbar (components/ui/kunai-scrollbar.tsx) ───────────────────
+   The class is added by the component on fine-pointer devices, so without
+   JS (and on touch) the native scrollbar stays. */
+html.kunai-scroll {
+  scrollbar-width: none;
+}
+html.kunai-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+.kunai-track {
+  opacity: 0.8;
+  transition: opacity 0.4s ease;
+}
+.kunai-track:hover,
+.kunai-track[data-moving="true"],
+.kunai-track[data-dragging="true"] {
+  opacity: 1;
+}
+/* trail fades from nothing to crimson at the kunai, whichever way it flies */
+.kunai-trail {
+  opacity: 0;
+  background: linear-gradient(to bottom, transparent, var(--accent));
+  transition: opacity 0.5s ease;
+}
+.kunai-track[data-up="true"] .kunai-trail {
+  background: linear-gradient(to top, transparent, var(--accent));
+}
+.kunai-track[data-moving="true"] .kunai-trail {
+  opacity: 0.85;
+  transition-duration: 0.12s;
+}
+.kunai-glint {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.kunai-track:hover .kunai-glint,
+.kunai-track[data-moving="true"] .kunai-glint {
+  opacity: 0.9;
+}
+/* Facets: light theme is the photo's matte black; dark theme is gunmetal
+   steel (black would vanish on #0b0a0d). f1/f3 face the light, f2/f4 don't. */
+.kunai-svg {
+  --k-f1: #3a363f;
+  --k-f2: #131116;
+  --k-f3: #25222a;
+  --k-f4: #08070a;
+  --k-grip: #131116;
+  --k-rib: #2f2b34;
+  --k-edge: rgb(255 255 255 / 0.5);
+}
+/* Shadow on the wrapper, not the (flipping) svg, so the light stays put.
+   Hard and offset: reads as an object, not a glow. */
+.kunai-thumb {
+  filter: drop-shadow(1.5px 1.5px 0 rgb(20 18 22 / 0.22));
+  transition: filter 0.3s ease;
+}
+.dark .kunai-thumb {
+  filter: drop-shadow(1.5px 1.5px 0 rgb(0 0 0 / 0.75));
+}
+.dark .kunai-svg {
+  --k-f1: #f1eef3;
+  --k-f2: #a39daa;
+  --k-f3: #cdc8d2;
+  --k-f4: #6f6976;
+  --k-grip: #57525d;
+  --k-rib: #8f8996;
+  --k-edge: rgb(255 255 255 / 0.85);
+}
+.kunai-track:hover .kunai-thumb,
+.kunai-track[data-dragging="true"] .kunai-thumb {
+  filter: drop-shadow(1.5px 1.5px 0 rgb(0 0 0 / 0.5)) drop-shadow(0 0 4px rgb(251 59 100 / 0.6));
+}
+
+/* ── Genjutsu ripple (components/common/summon-stage.tsx) ───────────────────
+   A ring-shaped lens: the mask cuts a soft band, and inside it whatever is
+   behind is blurred, brightened and shifted toward red, so the hazy page
+   seems to warp as the band rolls over it. A faint rim light sells the edge. */
+.genjutsu-ripple {
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 78%, #000 86%, #000 90%, transparent 97%);
+  mask-image: radial-gradient(circle closest-side, transparent 78%, #000 86%, #000 90%, transparent 97%);
+  -webkit-backdrop-filter: blur(3px) brightness(1.6) saturate(1.7) contrast(1.15);
+  backdrop-filter: blur(3px) brightness(1.6) saturate(1.7) contrast(1.15);
+  background: radial-gradient(circle closest-side, transparent 80%, rgb(255 80 110 / 0.12) 88%, rgb(255 240 245 / 0.15) 91%, transparent 96%);
+  will-change: transform, opacity;
+}
+
 /* ── View-transition theme switch ──────────────────────────────────────── */
 ::view-transition-old(root),
 ::view-transition-new(root) {
