@@ -41,6 +41,25 @@ export const sequence = {
 
   /** Scroll distance while pinned, in viewport heights. */
   scrollVh: 200,
+  /**
+   * Phones: a little longer, not shorter. Native momentum scrolling (Lenis
+   * is off on touch) means one flick covers several screens; a short pin
+   * let a flick cross every frame at once and the portrait snapped in.
+   */
+  scrollVhMobile: 240,
+
+  /**
+   * How the timeline follows the scroll position (it never jumps with it):
+   * `lag` is the smoothing time constant in seconds, `maxRate` caps the
+   * speed in timeline-progress per second. Frames fill 0.75 of the timeline,
+   * so touch's 0.6/s means the 47 frames always take at least ~1.25s
+   * (under 40 fps), however hard the flick. Slow scrolling never hits it. GSAP's own `scrub` can't do
+   * this: its catch-up eases out, covering half the gap in the first 20%.
+   */
+  follow: {
+    desktop: { lag: 0.12, maxRate: 2.5 },
+    touch: { lag: 0.18, maxRate: 0.6 },
+  },
 
   /**
    * Timeline split (fractions of the pinned scroll): frames scrub until

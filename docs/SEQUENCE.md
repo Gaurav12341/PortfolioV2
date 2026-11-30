@@ -71,3 +71,9 @@ $FF -y -i public/_incoming/portrait-anime.png -vf "scale=-2:750:flags=lanczos"  
 $FF -y -i public/_incoming/portrait-full-subject.png -vf "scale=-2:1400:flags=lanczos" -c:v libwebp -pix_fmt yuva420p -quality 85 public/images/portrait-full.webp
 $FF -y -i public/_incoming/portrait-full-subject.png -vf "scale=-2:960:flags=lanczos"  -c:v libwebp -pix_fmt yuva420p -quality 82 public/images/portrait-full-sm.webp
 ```
+
+```bash
+# Booking card workstation illustration (replaces portrait-anime in the contact card;
+# portrait-anime.webp is still the Person image in structured-data.tsx)
+node -e "const s=require('sharp'),f='public/_incoming/Neon Anime Programmer Workspace.png';s(f).webp({quality:80,effort:6}).toFile('public/images/workspace.webp');s(f).resize({width:800,kernel:'lanczos3'}).webp({quality:78,effort:6}).toFile('public/images/workspace-sm.webp')"
+```

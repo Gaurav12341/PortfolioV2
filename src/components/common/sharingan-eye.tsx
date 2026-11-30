@@ -17,10 +17,14 @@ import { SHARINGAN_FROM, SHARINGAN_FULL, SHARINGAN_TO } from "./sharingan-data";
  */
 
 export type SharinganHandle = {
-  /** Animate to 0 (tomoe) or 1 (pinwheel). `onSettle` runs once it gets there, unless another `go` interrupts. */
-  go: (target: 0 | 1, onSettle?: () => void) => void;
+  /** Animate to 0 (tomoe) or 1 (pinwheel). `onSettle` runs once it gets there, unless another `go` interrupts. `speed` multiplies the pace (default 1). */
+  go: (target: 0 | 1, onSettle?: () => void, speed?: number) => void;
   /** Where the eye is heading (0 or 1). */
   target: () => 0 | 1;
+  /** Where the eye is now (0..1). */
+  progress: () => number;
+  /** Paint progress `p` at once, no animation (e.g. to hand off between two eyes). */
+  jump: (p: number) => void;
 };
 
 const DURATION = 1800; // ms for the full transform
@@ -74,7 +78,7 @@ export function SharinganEye({
   const dotRef = useRef<SVGCircleElement>(null);
 
   /** Animation state lives in a ref: nothing here triggers a re-render. */
-  const st = useRef({ progress: 0, target: 0 as 0 | 1, last: 0, raf: 0, onSettle: null as null | (() => void), reduce });
+  const st = useRef({ progress: 0, target: 0 as 0 | 1, last: 0, raf: 0, speed: 1, onSettle: null as null | (() => void), reduce });
   st.current.reduce = reduce;
 
   /** Paint one frame for progress p (0..1). SVG attributes + one opacity only. */
@@ -122,7 +126,7 @@ export function SharinganEye({
     const s = st.current;
     const dt = s.last ? Math.min(now - s.last, 64) : 16;
     s.last = now;
-    const step = dt / (s.reduce ? REDUCED_DURATION : DURATION);
+    const step = (dt / (s.reduce ? REDUCED_DURATION : DURATION)) * s.speed;
     s.progress = s.target > s.progress ? Math.min(s.target, s.progress + step) : Math.max(s.target, s.progress - step);
     render(s.progress);
     if (s.progress !== s.target) {
@@ -142,9 +146,10 @@ export function SharinganEye({
   };
 
   useImperativeHandle(ref, () => ({
-    go(target, onSettle) {
+    go(target, onSettle, speed = 1) {
       const s = st.current;
       s.target = target;
+      s.speed = speed;
       s.onSettle = onSettle ?? null;
       if (s.reduce || morphsReady) return start();
       // first use before flubber arrived: start as soon as it's in
@@ -153,6 +158,17 @@ export function SharinganEye({
       });
     },
     target: () => st.current.target,
+    progress: () => st.current.progress,
+    jump(p) {
+      const s = st.current;
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+      s.last = 0;
+      s.onSettle = null;
+      s.progress = p;
+      s.target = p > 0.5 ? 1 : 0;
+      render(p);
+    },
   }));
 
   useEffect(() => {

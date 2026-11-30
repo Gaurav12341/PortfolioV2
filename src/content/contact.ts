@@ -8,18 +8,17 @@ export const contact = {
   badge: "Available for Backend, AI & Full-stack roles",
 
   /**
-   * Swap for the laptop illustration when it arrives: drop the WebP in
-   * public/images/ and change these paths + the size. Build commands:
-   * docs/SEQUENCE.md → "Other portraits".
+   * Booking card illustration (night workstation). The motion layer in
+   * components/sections/contact/workspace-motion.tsx is drawn in this
+   * image's pixel space: replacing the image means re-placing its shapes.
+   * Build commands: docs/SEQUENCE.md → "Other portraits".
    */
   portrait: {
-    src: "/images/portrait-anime.webp",
-    srcSmall: "/images/portrait-anime-sm.webp",
-    width: 800,
-    height: 1200,
-    alt: "Illustrated portrait of Gaurav Raj in a black tee and dark overshirt",
-    /** object-position for the crop inside the card */
-    focus: "50% 22%",
+    src: "/images/workspace.webp",
+    srcSmall: "/images/workspace-sm.webp",
+    width: 1448,
+    height: 1086,
+    alt: "Illustration of Gaurav Raj from behind at his desk at night, code and a system diagram on two monitors, city lights outside",
   },
 
   /** Clicking one prefills the notes field in the Cal.com booking form. */

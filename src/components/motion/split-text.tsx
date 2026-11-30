@@ -40,7 +40,9 @@ export function SplitText({
 }: SplitTextProps) {
   const Tag = as as React.ElementType;
   const ref = React.useRef<HTMLElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.4 });
+  // Fire as soon as the heading is properly on screen: with a higher
+  // threshold a fast flick scrolls the text in before it starts revealing.
+  const inView = useInView(ref, { once: true, amount: 0.1 });
   const [lineOf, setLineOf] = React.useState<number[] | null>(null);
   const words = React.useMemo(() => text.split(/\s+/).filter(Boolean), [text]);
 

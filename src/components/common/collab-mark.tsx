@@ -6,6 +6,9 @@ import { motion, useInView } from "motion/react";
 import dynamic from "next/dynamic";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
 import { SharinganEye, type SharinganHandle } from "@/components/common/sharingan-eye";
+import { SummonStage } from "@/components/common/summon-stage";
+import { scatterPage, type Scatter } from "@/lib/scatter";
+import { getLenis } from "@/lib/scroll";
 
 /** The form (with zod + react-hook-form) loads on first hover/focus/click, not with the page. */
 const loadModal = () => import("@/components/sections/home/collab-modal");
@@ -13,15 +16,24 @@ const CollabModal = dynamic(loadModal, { ssr: false });
 /** The form closes with a 0.88s circle wipe toward the centre; start the eye's
     reverse once that has mostly cleared the button. */
 const CLOSE_REVERSE_DELAY_MS = 350;
+/** After close, when the wipe has shrunk onto the summoned eye: send it home. */
+const RETURN_DELAY_MS = 560;
+
+type Stage = { from: DOMRect; start: number; phase: "in" | "out" };
 
 /**
  * The collab mark: a Sharingan eye with a pulse ring and the CTA spelled out
  * on an orbiting ring. Opens the collaboration form.
  *
  * Eye: mouse hover (or keyboard focus) plays the Sharingan → Mangekyō
- * transform, leaving reverses it; click / Enter / Space opens the form right
- * away. On touch there's no hover, so each tap toggles the transform and the
- * form opens once it finishes.
+ * transform, leaving reverses it.
+ *
+ * Click / tap / Enter / Space summons it: the eye glides from the button to
+ * the centre of the screen (same size) while the page goes hazy; when it
+ * starts turning into the Mangekyō the page is blasted apart in every
+ * direction (lib/scatter.ts, summon-stage.tsx), and the form wipes open
+ * from the eye. Closing the form plays it all
+ * backwards. Reduced motion: the form just opens.
  *
  * Loops run only while it's on screen, and not at all under reduced motion.
  */
@@ -39,8 +51,6 @@ export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" 
   useEffect(() => setMounted(true), []);
 
   const eye = useRef<SharinganHandle>(null);
-  /** Pointer type of the press that leads to the next click ("" = keyboard). */
-  const pressType = useRef("");
   const hovered = useRef(false);
   const openForm = () => {
     setUsed(true);
@@ -52,13 +62,63 @@ export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" 
   const openRef = useRef(false);
   openRef.current = open;
   useEffect(() => {
-    if (open || !used) return;
+    if (open || !used || !reduce) return; // the summon path hands the eye back itself
     const t = window.setTimeout(() => {
       const b = ref.current;
       if (b && !b.matches(":hover") && !b.matches(":focus-visible")) eye.current?.go(0);
     }, CLOSE_REVERSE_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [open, used]);
+  }, [open, used, reduce]);
+
+  /* ── summon ───────────────────────────────────────────────────────────── */
+  const eyeBoxRef = useRef<HTMLSpanElement>(null);
+  const [stage, setStage] = useState<Stage | null>(null);
+  const scatter = useRef<Scatter | null>(null);
+  const returnTimer = useRef(0);
+
+  const summon = () => {
+    void loadModal();
+    if (reduce) return openForm();
+    if (stage || !ref.current || !eyeBoxRef.current) return;
+    const r = eyeBoxRef.current.getBoundingClientRect();
+    getLenis()?.stop();
+    setUsed(true);
+    setStage({ from: r, start: eye.current?.progress() ?? 0, phase: "in" });
+  };
+
+  const closeForm = () => {
+    setOpen(false);
+    if (!stage) return;
+    window.clearTimeout(returnTimer.current);
+    returnTimer.current = window.setTimeout(() => {
+      setStage((s) => (s ? { ...s, phase: "out" } : s));
+      void scatter.current?.restore().then(() => (scatter.current = null));
+    }, RETURN_DELAY_MS);
+  };
+
+  /** The eye has reached the centre and started turning: blast the page from there. */
+  const onTurn = () => {
+    if (ref.current) scatter.current = scatterPage(ref.current, window.innerWidth / 2, window.innerHeight / 2);
+  };
+
+  const onReturned = (progress: number) => {
+    eye.current?.jump(progress);
+    const b = ref.current;
+    if (!b?.matches(":hover") && !b?.matches(":focus-visible")) eye.current?.go(0);
+    else eye.current?.go(1);
+    setStage(null);
+    getLenis()?.start();
+  };
+
+  // leaving the page mid-summon: put everything back
+  useEffect(
+    () => () => {
+      window.clearTimeout(returnTimer.current);
+      scatter.current?.cancel();
+      getLenis()?.start();
+    },
+    [],
+  );
 
   return (
     <>
@@ -83,21 +143,12 @@ export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" 
         onBlur={() => {
           if (!openRef.current && !hovered.current) eye.current?.go(0);
         }}
-        onPointerDown={(e) => {
-          pressType.current = e.pointerType;
-        }}
-        onClick={(e) => {
-          const touch = pressType.current === "touch" && e.detail > 0;
-          pressType.current = "";
-          if (!touch) return openForm();
-          // tap 1 plays, tap 2 reverses; the form opens when the eye settles
-          const to = eye.current?.target() === 1 ? 0 : 1;
-          if (eye.current) eye.current.go(to, openForm);
-          else openForm();
-        }}
+        onClick={summon}
         aria-label="Open the collaboration form"
         aria-haspopup="dialog"
         className="group relative flex size-36 cursor-pointer items-center justify-center rounded-full md:size-44"
+        // the ring and pulse step aside while the eye is out on the stage
+        data-summoned={stage ? "" : undefined}
         initial={reduce ? false : { opacity: 0, scale: 0, rotate: -180 }}
         whileInView={{ opacity: 1, scale: 1, rotate: 0 }}
         viewport={{ once: true }}
@@ -110,7 +161,7 @@ export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" 
             allowed): an infinite motion animation keeps running once started. */}
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 animate-[collab-orbit_16s_linear_infinite] opacity-80 transition-opacity duration-500 group-hover:opacity-100"
+          className="pointer-events-none absolute inset-0 animate-[collab-orbit_16s_linear_infinite] opacity-80 transition-opacity duration-500 group-hover:opacity-100 group-data-[summoned]:!opacity-0 group-data-[summoned]:duration-200"
           style={{ animationPlayState: live ? "running" : "paused" }}
         >
           <svg viewBox="0 0 100 100" className="size-full">
@@ -126,15 +177,31 @@ export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" 
         {/* pulse ring (hidden when not live) */}
         <span
           aria-hidden
-          className="pointer-events-none absolute size-16 animate-[collab-pulse_2.4s_ease-out_infinite] rounded-full border border-brand md:size-20"
+          className="pointer-events-none absolute size-16 animate-[collab-pulse_2.4s_ease-out_infinite] rounded-full border border-brand group-data-[summoned]:hidden md:size-20"
           style={{ animationPlayState: live ? "running" : "paused", visibility: live ? "visible" : "hidden" }}
         />
 
         {/* the eye fills the inner circle (same box as the old puck: no layout shift) */}
-        <SharinganEye ref={eye} reduce={reduce} preload={inView} className="size-16 md:size-20" />
+        {/* hidden while its copy is out on the summon stage */}
+        <span ref={eyeBoxRef} className="block size-16 md:size-20" style={stage ? { visibility: "hidden" } : undefined}>
+          <SharinganEye ref={eye} reduce={reduce} preload={inView} className="size-full" />
+        </span>
       </motion.button>
 
-      {mounted && used && createPortal(<CollabModal isOpen={open} onClose={() => setOpen(false)} />, document.body)}
+      {mounted &&
+        stage &&
+        createPortal(
+          <SummonStage
+            from={stage.from}
+            startProgress={stage.start}
+            phase={stage.phase}
+            onTurn={onTurn}
+            onTransformed={() => setOpen(true)}
+            onReturned={onReturned}
+          />,
+          document.body,
+        )}
+      {mounted && used && createPortal(<CollabModal isOpen={open} onClose={closeForm} />, document.body)}
     </>
   );
 }

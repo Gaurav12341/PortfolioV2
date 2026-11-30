@@ -66,7 +66,12 @@ function Plane({
   }[corner];
 
   return (
-    <motion.div className={`absolute inset-0 ${className}`} style={fade ? { z: tz, opacity: fadeIn } : { z: tz }} aria-hidden={fade || undefined}>
+    <motion.div
+      className={`absolute inset-0 ${className}`}
+      // preserve-3d so a plane's own children can have depth (the cut-out's thickness)
+      style={fade ? { z: tz, opacity: fadeIn, transformStyle: "preserve-3d" } : { z: tz, transformStyle: "preserve-3d" }}
+      aria-hidden={fade || undefined}
+    >
       {children}
 
       {/* frame + faint glass tint, flex mode only */}
@@ -101,12 +106,53 @@ function Plane({
         transition={{ duration: 0.45, delay: flex ? 0.55 + index * 0.09 : 0 }}
       >
         <span className="text-foreground">{String(index).padStart(2, "0")}</span> · {label}
-        <br />
-        <span className="text-muted-foreground">
+        <br className="hidden md:block" />
+        <span className="hidden text-muted-foreground md:inline">
           z {z > 0 ? "+" : ""}
           {z}px · depth {depth}
         </span>
       </motion.p>
+    </motion.div>
+  );
+}
+
+/** Standee thickness: slice count and spacing (px of z per slice). */
+const SLICES = 14;
+const SLICE_GAP = 3.2;
+
+/**
+ * The cut-out's thickness in flex mode: copies of the silhouette stacked
+ * behind it in z, like a thick acrylic standee. The slice nearest the
+ * front is crimson (a lit rim catching the light when the stack turns),
+ * the rest step from dark plum to near-black. Hidden when flat (opacity
+ * follows the flex amount), so the normal view is untouched.
+ */
+function StandeeSlices({ amount }: { amount: MotionValue<number> }) {
+  const d = about.depth;
+  const opacity = useTransform(amount, (f) => Math.min(1, Math.max(0, f * 1.6)));
+  return (
+    <motion.div aria-hidden className="pointer-events-none absolute inset-0" style={{ opacity, transformStyle: "preserve-3d" }}>
+      {Array.from({ length: SLICES }, (_, i) => {
+        const k = i + 1;
+        const rim = k === 1;
+        const shade = 0.3 - (k / SLICES) * 0.24; // lighter near the front, near-black at the back
+        return (
+          <picture key={k} className="absolute inset-0 block" style={{ transform: `translateZ(${-k * SLICE_GAP}px)` }}>
+            <source media="(max-width: 767px)" srcSet={d.subject.mobile} />
+            <img
+              src={d.subject.desktop}
+              alt=""
+              className="block h-full w-full"
+              style={{
+                filter: rim
+                  ? // flat crimson silhouette (brand red), a touch of glow
+                    "brightness(0) saturate(100%) invert(19%) sepia(93%) saturate(4600%) hue-rotate(338deg) brightness(0.95)"
+                  : `brightness(0) saturate(100%) invert(${Math.round(shade * 30)}%) sepia(40%) hue-rotate(300deg)`,
+              }}
+            />
+          </picture>
+        );
+      })}
     </motion.div>
   );
 }
@@ -132,6 +178,11 @@ export function AboutDepth() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [flex, setFlex] = useState(false);
+  /** The standee slices mount on the first flex and stay (they're hidden when flat). */
+  const [thick, setThick] = useState(false);
+  useEffect(() => {
+    if (flex && !reduce) setThick(true);
+  }, [flex, reduce]);
   /** The "Let me Flex!" cursor loop runs only while the stage is on screen. */
   const stageInView = useInView(stageRef, { margin: "100px" });
 
@@ -155,9 +206,21 @@ export function AboutDepth() {
   const flexRaw = useMotionValue(0);
   const flexSpring = useSpring(flexRaw, { stiffness: 80, damping: 15, mass: 0.9 });
   const amount = reduce ? flexRaw : flexSpring;
-  const rotY = useTransform([amount, px], ([f, p]: number[]) => f * (-30 + p * 14));
-  const rotX = useTransform([amount, py], ([f, p]: number[]) => f * (9 - p * 7));
-  const sceneScale = useTransform(amount, (f) => 1 - f * 0.38);
+  /* Phones (1 = narrow): a steep side-on turn leaves a tall sliver on a
+     390px screen, so they get a gentler turn plus a tilt, which fans the
+     planes out vertically, where the room is. */
+  const narrow = useMotionValue(0);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => narrow.set(mq.matches ? 1 : 0);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [narrow]);
+  // px/py come from the mouse on desktop and from the gyro on phones
+  const rotY = useTransform([amount, px, narrow], ([f, p, n]: number[]) => f * (n ? -20 + p * 16 : -30 + p * 14));
+  const rotX = useTransform([amount, py, narrow], ([f, p, n]: number[]) => f * (n ? 22 - p * 12 : 9 - p * 7));
+  const sceneScale = useTransform([amount, narrow], ([f, n]: number[]) => 1 - f * (n ? 0.2 : 0.38));
   const rotYText = useTransform(rotY, (v) => `${v.toFixed(1)}°`);
   const rotXText = useTransform(rotX, (v) => `${v.toFixed(1)}°`);
 
@@ -191,6 +254,65 @@ export function AboutDepth() {
       stage.removeEventListener("pointerleave", onLeave);
     };
   }, [reduce, rawX, rawY]);
+
+  /* ── gyro (phones): tilt the phone to orbit the stack in flex mode ──────
+     iOS only hands out orientation data after a permission prompt, which
+     must come from a tap, so the "Let me Flex!" tap asks (askGyro). The
+     pose when flex opens is neutral; tilting from there drives the same
+     rawX/rawY the mouse does on desktop. Declined / no sensor: no change. */
+  const gyroOk = useRef<boolean | null>(null);
+  const askGyro = () => {
+    if (reduce || gyroOk.current !== null) return;
+    if (!window.matchMedia("(hover: none), (pointer: coarse)").matches || !("DeviceOrientationEvent" in window)) {
+      gyroOk.current = false;
+      return;
+    }
+    const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<"granted" | "denied"> };
+    if (typeof DOE.requestPermission === "function") {
+      gyroOk.current = false; // until the prompt answers
+      DOE.requestPermission()
+        .then((r) => {
+          gyroOk.current = r === "granted";
+          if (gyroOk.current) setGyroTick((t) => t + 1);
+        })
+        .catch(() => (gyroOk.current = false));
+    } else {
+      gyroOk.current = true;
+    }
+  };
+  /** Bumped when iOS grants permission after flex has already opened. */
+  const [gyroTick, setGyroTick] = useState(0);
+  /** Tilt data is actually arriving (shows the "tilt your phone" hint). */
+  const [tilting, setTilting] = useState(false);
+
+  useEffect(() => {
+    if (!flex || reduce || !gyroOk.current) return;
+    let base: { b: number; g: number } | null = null;
+    const RANGE = 22; // degrees of tilt for a full orbit
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.beta == null || e.gamma == null) return;
+      // map to the screen's axes, whichever way the phone is turned
+      const angle = (screen.orientation?.angle ?? 0) % 360;
+      let x = e.gamma;
+      let y = e.beta;
+      if (angle === 90) [x, y] = [e.beta, -e.gamma];
+      else if (angle === 270 || angle === -90) [x, y] = [-e.beta, e.gamma];
+      else if (angle === 180) [x, y] = [-e.gamma, -e.beta];
+      if (!base) {
+        base = { b: y, g: x };
+        setTilting(true);
+      }
+      rawX.set(clamp((x - base.g) / RANGE));
+      rawY.set(clamp((y - base.b) / RANGE));
+    };
+    window.addEventListener("deviceorientation", onTilt);
+    return () => {
+      window.removeEventListener("deviceorientation", onTilt);
+      rawX.set(0);
+      rawY.set(0);
+    };
+  }, [flex, reduce, gyroTick, rawX, rawY]);
 
   const still = reduce ? { x: 0, y: 0 } : undefined;
   const plane = { flex, amount };
@@ -239,24 +361,33 @@ export function AboutDepth() {
 
             {/* 3 · the cut-out */}
             <Plane {...plane} z={40} index={3} label="cut-out" depth={1} corner="bl">
-              <motion.div className="absolute inset-0 flex items-end justify-center" style={still ?? subject}>
+              <motion.div className="absolute inset-0 flex items-end justify-center" style={{ ...(still ?? subject), transformStyle: "preserve-3d" }}>
                 <span
                   aria-hidden
                   className="absolute bottom-[1.2svh] left-1/2 h-[4svh] w-[30svh] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(40_10_20/0.35),transparent)] blur-md"
                 />
-                <motion.picture className="block origin-bottom" style={reduce ? undefined : { scale: zoom }}>
+                <motion.div
+                  className="relative block origin-bottom"
+                  style={reduce ? { transformStyle: "preserve-3d" } : { scale: zoom, transformStyle: "preserve-3d" }}
+                >
+                  {/* thickness: silhouette slices behind the cut-out (flex mode only) */}
+                  {thick && <StandeeSlices amount={amount} />}
+                  <picture className="relative block">
                   <source media="(max-width: 767px)" srcSet={d.subject.mobile} />
-                  {/* eslint-disable-next-line @next/next/no-img-element -- height-driven art-directed cut-out */}
                   <img
                     src={d.subject.desktop}
                     alt={d.alt}
                     width={d.subject.width}
                     height={d.subject.height}
-                    loading="lazy"
+                    // Not lazy: the 300vh scroll sequence sits right above, and a fast
+                    // flick past it reached this before a lazy image had loaded.
+                    // ~34 KB on phones; low priority so it never competes with the hero.
+                    fetchPriority="low"
                     decoding="async"
                     className="block h-[80svh] w-auto drop-shadow-[0_30px_40px_rgb(60_10_30/0.25)] md:h-[92svh]"
                   />
-                </motion.picture>
+                  </picture>
+                </motion.div>
               </motion.div>
             </Plane>
 
@@ -298,12 +429,16 @@ export function AboutDepth() {
               <motion.span className="text-foreground tabular-nums">{rotXText}</motion.span>
             </p>
             <p className="hidden md:block">move the mouse to orbit · esc to close</p>
+            {tilting && <p className="md:hidden">tilt your phone to orbit</p>}
           </motion.div>
 
           <div className="group absolute right-6 top-[4.75rem] z-10 md:right-10 md:top-20">
             <button
               type="button"
-              onClick={() => setFlex((f) => !f)}
+              onClick={() => {
+                if (!flex) askGyro(); // must run inside the tap for iOS
+                setFlex((f) => !f);
+              }}
               aria-pressed={flex}
               className="relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-line-strong bg-surface-solid/80 px-4 py-2 text-sm font-medium text-foreground shadow-[0_6px_20px_-10px_rgb(225_29_72/0.5)] backdrop-blur transition-[transform,color,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-brand hover:text-brand-fg hover:shadow-[0_12px_28px_-10px_rgb(225_29_72/0.7)] focus-visible:text-brand-fg active:translate-y-0 active:scale-[0.97]"
             >

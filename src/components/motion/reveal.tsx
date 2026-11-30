@@ -38,7 +38,7 @@ export function Reveal({
   delay = 0,
   stagger,
   as = "div",
-  amount = 0.2,
+  amount = 0.1,
 }: RevealProps) {
   const reduce = useReducedMotionSafe();
 
