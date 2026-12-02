@@ -6,6 +6,14 @@
  * commands in docs/SEQUENCE.md regenerate public/sequence/. To use a reshoot,
  * drop the new frames in, rerun the commands and update `frameCount`.
  */
+export type SequenceTier = "m" | "d" | "xl" | "4k";
+const tierDir: Record<SequenceTier, string> = { m: "m/", d: "", xl: "xl/", "4k": "4k/" };
+/**
+ * Bump whenever public/sequence/ is regenerated: the file names stay the same,
+ * and browsers (iOS especially) otherwise keep showing cached frames.
+ */
+const assetVersion = "14";
+
 export const sequence = {
   /**
    * Frames f_000 … f_{frameCount-1}. 0–27 are the illustrated hand-sign
@@ -13,12 +21,20 @@ export const sequence = {
    * the last frame is the portrait itself.
    */
   frameCount: 47,
-  frame: (i: number, mobile: boolean) =>
-    `/sequence/${mobile ? "m/" : ""}f_${String(i).padStart(3, "0")}.webp`,
+  /**
+   * Size tiers, exported from 4K AI-upscaled masters by
+   * scripts/export-sequence.cjs: `m` = phone-shaped screens (1482×2400
+   * from scripts/make-phone-ending.cjs: a tall portrait with the whole pose,
+   * the pan into it, and the hand-sign frames at the portrait art's scale;
+   * all framed for a centred crop), `d` = 1600×900, `xl` = 2560×1440, `4k` = 3840×2160
+   * (first + last frame and the portrait only).
+   */
+  frame: (i: number, tier: SequenceTier) => `/sequence/${tierDir[tier]}f_${String(i).padStart(3, "0")}.webp?v=${assetVersion}`,
+  portraitSrc: (tier: SequenceTier) => `/sequence/${tierDir[tier]}portrait.webp?v=${assetVersion}`,
+  /** Widest the drawn frame gets, in device px, for each tier (else the next one up). */
+  tierMaxPx: { d: 1700, xl: 2700 },
 
   portrait: {
-    desktop: "/sequence/portrait.webp",
-    mobile: "/sequence/m/portrait.webp",
     /**
      * Background-removed subject for the two-layer parallax. When null, the
      * portrait uses a single-layer parallax instead (still subtle, no seams).
@@ -30,43 +46,72 @@ export const sequence = {
     alt: "Illustrated portrait of Gaurav Raj seated on a stone throne",
   },
 
-  /**
-   * Where the face sits in the 1920×1080 portrait, as 0–1 fractions. Phones
-   * crop around it: during the pan frames the crop eases from centre to here.
-   */
-  face: { x: 0.7, y: 0.24 },
 
-  /** First frame of the pan into the portrait (phones start re-centring here). */
+  /**
+   * Vertical crop anchor for the hand-sign frames on screens wider than 16:9
+   * (0 = keep the top, 0.5 = centre, 1 = keep the bottom). The hand reaches
+   * the bottom edge in the early frames and a centred crop cut the
+   * fingertip off; above it there is only background. Eases back to 0.5
+   * across the pan so the last frame matches the centred portrait layer.
+   */
+  handFocalY: 0.85,
+
+  /** First frame of the pan into the portrait. */
   panStart: 28,
 
   /** Scroll distance while pinned, in viewport heights. */
-  scrollVh: 200,
-  /**
-   * Phones: a little longer, not shorter. Native momentum scrolling (Lenis
-   * is off on touch) means one flick covers several screens; a short pin
-   * let a flick cross every frame at once and the portrait snapped in.
-   */
-  scrollVhMobile: 240,
+  scrollVh: 180,
+  /** Phones: a little longer, since one native-momentum flick covers several screens. */
+  scrollVhMobile: 200,
 
   /**
-   * How the timeline follows the scroll position (it never jumps with it):
-   * `lag` is the smoothing time constant in seconds, `maxRate` caps the
-   * speed in timeline-progress per second. Frames fill 0.75 of the timeline,
-   * so touch's 0.6/s means the 47 frames always take at least ~1.25s
-   * (under 40 fps), however hard the flick. Slow scrolling never hits it. GSAP's own `scrub` can't do
-   * this: its catch-up eases out, covering half the gap in the first 20%.
+   * The frames are not scrubbed: scrolling into the section plays them as a
+   * clip at a steady `fps` (scroll-scrubbing with a mouse wheel showed them in
+   * bursts, which read as lag). 30fps = exactly 2 refreshes per frame at 60Hz,
+   * so the cadence is even. Scrolling down past `playAt` plays forward;
+   * scrolling up below `reverseAt` plays it backward. While the clip runs, the
+   * rest of the timeline (push-in, text) waits at framesEnd.
    */
-  follow: {
-    desktop: { lag: 0.12, maxRate: 2.5 },
-    touch: { lag: 0.18, maxRate: 0.6 },
+  cutscene: { fps: 30, playAt: 0.01, reverseAt: 0.3 },
+
+  /**
+   * After the clip, the push-in and text follow only the scrolling done
+   * after it ends (the scroll position at that moment becomes their start,
+   * capped at `maxStart` so some scroll is always left for them), so the
+   * portrait never moves on its own. Only past `maxStart` does it catch up
+   * by itself, easing in over `rampS` seconds.
+   */
+  handoff: { rampS: 0.9, maxStart: 0.85 },
+
+  /**
+   * Anime accents drawn over the clip (forward play only for the flash).
+   * `seal`: frame where the hand sign locks → chakra flash, shockwave ring
+   * and a small camera shake; `at` is where it centres (0–1 of the stage).
+   * `speedLines`: horizontal streaks over the whip-pan; strength ramps up
+   * from `from` to `peak`, holds to `holdTo`, then fades out by `to` as the
+   * pan settles. `count` lines per frame, redrawn every frame (anime jitter).
+   */
+  effects: {
+    seal: { frame: 7, at: { x: 0.47, y: 0.55 } },
+    speedLines: { from: 20, peak: 25, holdTo: 30, to: 38, count: 38 },
   },
 
   /**
-   * Timeline split (fractions of the pinned scroll): frames scrub until
-   * framesEnd, where the live portrait layer takes over from the canvas;
-   * the intro text starts at introStart.
+   * How the portrait timeline follows the scroll position (it never jumps
+   * with it): `lag` is the smoothing time constant in seconds, `maxRate` caps
+   * the speed in timeline-progress per second.
    */
-  phases: { framesEnd: 0.75, introStart: 0.8 },
+  follow: {
+    desktop: { lag: 0.22, maxRate: 1.5 },
+    touch: { lag: 0.22, maxRate: 1.2 },
+  },
+
+  /**
+   * Timeline split (fractions of the pinned scroll): [0, framesEnd] is where
+   * the clip plays (the stage holds there); after it the live portrait layer
+   * takes over with the push-in; the intro text starts at introStart.
+   */
+  phases: { framesEnd: 0.3, introStart: 0.45 },
 
   /** Parallax strength on the portrait (px) and its slow push-in. */
   parallaxPx: 12,
