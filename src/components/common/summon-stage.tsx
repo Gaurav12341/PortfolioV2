@@ -22,6 +22,12 @@ type Props = {
   startProgress: number;
   /** "in": fly to the centre and turn. "out": fly home and turn back. */
   phase: "in" | "out";
+  /**
+   * Where the button eye is now, for the flight home: `from` was measured at
+   * lift-off, with the button's hover scale and magnetic pull, which have
+   * relaxed if the pointer is elsewhere by then.
+   */
+  home?: () => DOMRect;
   /** The eye has started turning: blast the page now. */
   onTurn: () => void;
   /** The Mangekyō has formed: open the form. */
@@ -43,7 +49,7 @@ type Props = {
  *
  * "out" plays it home. Web Animations only, transforms and opacity.
  */
-export function SummonStage({ from, startProgress, phase, onTurn, onTransformed, onReturned }: Props) {
+export function SummonStage({ from, startProgress, phase, home, onTurn, onTransformed, onReturned }: Props) {
   const eye = useRef<SharinganHandle>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const hazeRef = useRef<HTMLDivElement>(null);
@@ -54,9 +60,9 @@ export function SummonStage({ from, startProgress, phase, onTurn, onTransformed,
   const size = from.width;
 
   /** Transform that puts the centred eye box exactly over the button's eye. */
-  const onButton = () => {
-    const dx = from.left + from.width / 2 - window.innerWidth / 2;
-    const dy = from.top + from.height / 2 - window.innerHeight / 2;
+  const onButton = (to: DOMRect = from) => {
+    const dx = to.left + to.width / 2 - window.innerWidth / 2;
+    const dy = to.top + to.height / 2 - window.innerHeight / 2;
     return `translate(${dx}px, ${dy}px)`;
   };
 
@@ -73,6 +79,30 @@ export function SummonStage({ from, startProgress, phase, onTurn, onTransformed,
     const timers: number[] = [];
     const run = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => el.animate(k, { fill: "both", ...o });
 
+    /** It has settled at the centre: turn, and roll the ripple out. */
+    const turn = () => {
+      // it starts turning: a genjutsu ripple rolls out from the eye (the
+      // page bends as it passes, see lib/scatter.ts), then a fainter echo
+      const R = Math.hypot(window.innerWidth, window.innerHeight) / 2 + 120;
+      const rippleMs = R / RIPPLE_PX_PER_MS;
+      const grow = (el: HTMLElement, delay: number, peak: number) =>
+        run(
+          el,
+          [
+            { transform: `scale(${size / RIPPLE_BOX})`, opacity: 0 },
+            { opacity: peak, offset: 0.08 },
+            { opacity: peak * 0.7, offset: 0.6 },
+            { transform: `scale(${(2 * R) / RIPPLE_BOX})`, opacity: 0 },
+          ],
+          { duration: rippleMs, delay, easing: "linear" },
+        );
+      grow(ripple, 0, 1);
+      grow(echo, 220, 0.55);
+      run(bloom, [{ opacity: 0, transform: "scale(0.3)" }, { opacity: 1, transform: "scale(1)" }], { duration: 1200, easing: EASE_OUT });
+      cb.current.onTurn();
+      eye.current?.go(1, () => cb.current.onTransformed());
+    };
+
     if (phase === "in") {
       eye.current?.jump(startProgress);
       run(box, [{ transform: onButton() }, { transform: "translate(0px, 0px)" }], { duration: FLY_MS, easing: EASE_FLY });
@@ -84,42 +114,23 @@ export function SummonStage({ from, startProgress, phase, onTurn, onTransformed,
       // always plays at the centre.
       if (startProgress > 0) eye.current?.go(0, undefined, (startProgress * TURN_FULL_MS) / (FLY_MS - 60));
 
-      timers.push(
-        window.setTimeout(() => {
-          // it starts turning: a genjutsu ripple rolls out from the eye (the
-          // page bends as it passes, see lib/scatter.ts), then a fainter echo
-          const R = Math.hypot(window.innerWidth, window.innerHeight) / 2 + 120;
-          const rippleMs = R / RIPPLE_PX_PER_MS;
-          const grow = (el: HTMLElement, delay: number, peak: number) =>
-            run(
-              el,
-              [
-                { transform: `scale(${size / RIPPLE_BOX})`, opacity: 0 },
-                { opacity: peak, offset: 0.08 },
-                { opacity: peak * 0.7, offset: 0.6 },
-                { transform: `scale(${(2 * R) / RIPPLE_BOX})`, opacity: 0 },
-              ],
-              { duration: rippleMs, delay, easing: "linear" },
-            );
-          grow(ripple, 0, 1);
-          grow(echo, 220, 0.55);
-          run(bloom, [{ opacity: 0, transform: "scale(0.3)" }, { opacity: 1, transform: "scale(1)" }], { duration: 1200, easing: EASE_OUT });
-          cb.current.onTurn();
-          eye.current?.go(1, () => cb.current.onTransformed());
-        }, TURN_AT_MS),
-      );
+      timers.push(window.setTimeout(turn, TURN_AT_MS));
     } else {
       // the form's wipe has closed onto the eye: the page flies back in
       // (collab-mark restores it), the haze lifts, then the eye goes home
       run(bloom, [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 500, easing: "ease-in" });
       run(haze, [{ opacity: 1 }, { opacity: 0 }], { duration: 700, delay: 250, easing: "ease-in-out" });
       eye.current?.go(0, undefined, 1.6);
-      const fly = run(box, [{ transform: "translate(0px, 0px)" }, { transform: onButton() }], {
-        duration: FLY_MS,
-        delay: 300,
-        easing: EASE_FLY,
-      });
-      fly.finished.then(() => cb.current.onReturned(eye.current?.progress() ?? 0)).catch(() => undefined);
+      // measure home when the flight starts: the button has settled by then
+      timers.push(
+        window.setTimeout(() => {
+          const fly = run(box, [{ transform: "translate(0px, 0px)" }, { transform: onButton(home?.() ?? from) }], {
+            duration: FLY_MS,
+            easing: EASE_FLY,
+          });
+          fly.finished.then(() => cb.current.onReturned(eye.current?.progress() ?? 0)).catch(() => undefined);
+        }, 300),
+      );
     }
 
     return () => timers.forEach(clearTimeout);

@@ -31,16 +31,18 @@ export function Magnetic({ children, className = "inline-block", strength = 6 }:
 
   const enabled = finePointer && !reduce;
 
-  const onMove = (e: React.PointerEvent) => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    x.set(((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * strength);
-    y.set(((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * strength);
-  };
-
   const reset = () => {
     x.set(0);
     y.set(0);
+  };
+  const clamp = (v: number) => Math.max(-strength, Math.min(strength, v));
+  const onMove = (e: React.PointerEvent) => {
+    // React bubbles events from portals (e.g. a modal a child opens) through
+    // here too: only follow the pointer while it is really over this element
+    if (!ref.current?.contains(e.target as Node)) return reset();
+    const r = ref.current.getBoundingClientRect();
+    x.set(clamp(((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * strength));
+    y.set(clamp(((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * strength));
   };
 
   return (

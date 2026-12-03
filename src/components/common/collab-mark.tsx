@@ -195,6 +195,7 @@ export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" 
             from={stage.from}
             startProgress={stage.start}
             phase={stage.phase}
+            home={() => eyeBoxRef.current?.getBoundingClientRect() ?? stage.from}
             onTurn={onTurn}
             onTransformed={() => setOpen(true)}
             onReturned={onReturned}
