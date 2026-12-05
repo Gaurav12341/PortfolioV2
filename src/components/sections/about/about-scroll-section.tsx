@@ -4,48 +4,102 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { sequence } from "@/content/sequence";
+import { sequence, type SequenceTier } from "@/content/sequence";
 import { aboutIntro } from "@/content/about";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
 
 gsap.registerPlugin(ScrollTrigger);
 
-/** Source frames are 1920×1080; every layer uses the same cover maths. */
-const SRC_W = 1920;
-const SRC_H = 1080;
-const MOBILE_BP = 768;
+/**
+ * Phone-shaped screens (3:4 or taller) get the `m` tier: 3:4 strips cut
+ * from the 4K masters at each frame's focal point, so a phone draws a
+ * high-res slice instead of a stretched full frame. Every layer uses the
+ * same cover maths, so the strips land on the same pixels.
+ */
+const STRIP_QUERY = "(max-aspect-ratio: 3/4)";
 
-/** object-fit: cover geometry for a 16:9 source in a W×H box, with a horizontal focal point. */
-function cover(W: number, H: number, focalX: number) {
-  const s = Math.max(W / SRC_W, H / SRC_H);
-  const dw = SRC_W * s;
-  const dh = SRC_H * s;
-  return { s, dw, dh, ox: (W - dw) * focalX, oy: (H - dh) / 2 };
+/** object-fit: cover geometry for an sw×sh source in a W×H box, with a focal point. */
+function cover(W: number, H: number, sw: number, sh: number, focalX: number, focalY = 0.5) {
+  const s = Math.max(W / sw, H / sh);
+  const dw = sw * s;
+  const dh = sh * s;
+  return { s, dw, dh, ox: (W - dw) * focalX, oy: (H - dh) * focalY };
+}
+
+/**
+ * Size tier for this screen: the device-pixel width a 16:9 frame is drawn
+ * at (the canvas bleeds 16px each side; DPR is capped at 2 like the canvas).
+ */
+function pickTier(): { tier: SequenceTier; fourK: boolean } {
+  if (window.matchMedia(STRIP_QUERY).matches) return { tier: "m", fourK: false };
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = window.innerWidth + 32;
+  const H = window.innerHeight + 32;
+  const need = Math.max(W, (H * 16) / 9) * dpr;
+  return { tier: need <= sequence.tierMaxPx.d ? "d" : "xl", fourK: need > sequence.tierMaxPx.xl };
 }
 
 /** Quadratic ease-out, matching the pan in scripts/make-pan-frames.cjs. */
 const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
 
 /**
- * Horizontal crop focal point for frame i. Desktop stays centred; phones
- * ease from centre to the face across the pan frames so the last frame
- * lands exactly where the portrait layer is cropped.
+ * Vertical crop focal point for frame i (only matters on screens wider than
+ * 16:9): bottom-weighted for the hand sign so the fingertips stay in frame,
+ * easing back to centre across the pan to match the portrait layer.
  */
-function focalFor(i: number, mobile: boolean) {
-  if (!mobile) return 0.5;
+function focalYFor(i: number) {
   const from = sequence.panStart - 1;
   const t = Math.min(1, Math.max(0, (i - from) / (sequence.frameCount - 1 - from)));
-  return 0.5 + (sequence.face.x - 0.5) * easeOutQuad(t);
+  return sequence.handFocalY + (0.5 - sequence.handFocalY) * easeOutQuad(t);
+}
+
+/** 0–1 strength of the whip-pan speed lines on frame i. */
+function speedLineStrength(i: number) {
+  const { from, peak, holdTo, to } = sequence.effects.speedLines;
+  if (i <= from || i >= to) return 0;
+  if (i < peak) return (i - from) / (peak - from);
+  if (i <= holdTo) return 1;
+  return 1 - (i - holdTo) / (to - holdTo);
+}
+
+/**
+ * Anime speed lines: thin horizontal streaks, tapered at both ends, mostly
+ * white with a few in the brand red. Random every call, so they flicker
+ * frame to frame like hand-drawn ones.
+ */
+function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, H: number, k: number) {
+  if (k <= 0) return;
+  const n = Math.round(sequence.effects.speedLines.count * (0.5 + 0.5 * k));
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  for (let j = 0; j < n; j++) {
+    const y = Math.random() * H;
+    const len = W * (0.25 + Math.random() * 0.55) * (0.6 + 0.4 * k);
+    const x = Math.random() * W - len * 0.3;
+    const red = Math.random() < 0.18;
+    const a = (red ? 0.55 : 0.32 + Math.random() * 0.3) * k;
+    const g = ctx.createLinearGradient(x, 0, x + len, 0);
+    const c = red ? "251,59,100" : "255,250,245";
+    g.addColorStop(0, `rgba(${c},0)`);
+    g.addColorStop(0.5, `rgba(${c},${a})`);
+    g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g;
+    // mostly hairlines, a few heavy strokes (squared random skews thin)
+    const h = 0.75 + Math.random() ** 2 * (red ? 2 : 4.5);
+    ctx.fillRect(x, y - h / 2, len, h);
+  }
+  ctx.restore();
 }
 
 /**
  * Scroll sequence (PHASES.md · Phase 5). The stage is CSS-sticky inside a
  * tall wrapper (robust with Lenis and flex parents); ScrollTrigger only
- * scrubs the timeline across the wrapper.
+ * reports progress across the wrapper.
  *
- *  0 → framesEnd   all frames scrub on a pinned canvas: the hand sign, then
- *                  a whip-pan that eases to a stop on the portrait (the
- *                  last frame is the portrait itself).
+ *  0 → framesEnd   scrolling in plays every frame as a clip at a steady fps
+ *                  (not scrubbed): the hand sign, then a whip-pan that eases
+ *                  to a stop on the portrait (the last frame is the portrait
+ *                  itself). Scrolling back up rewinds it.
  *  framesEnd → 1   the live portrait layer takes over (pixel-identical to the
  *                  last frame), slow push-in + parallax (scroll and pointer),
  *                  the about intro fades in, then the pin releases.
@@ -68,16 +122,47 @@ export default function AboutScrollSection() {
   const subjectLayerRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
+  const flashRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
   const framesRef = useRef<(HTMLImageElement | undefined)[]>([]);
   const currentRef = useRef(0);
-  const [mobile, setMobile] = useState(false);
+  /**
+   * Pointer parallax handoff: it only runs while the portrait layer is
+   * showing, and measures the pointer relative to where it was when the
+   * portrait appeared, so the portrait starts exactly on the last frame and
+   * only moves when the mouse does.
+   */
+  const parallaxRef = useRef({ shown: false, origin: null as null | { x: number; y: number }, reset: () => {} });
+  /** null until mounted (the screen decides it), so nothing loads at the wrong size. */
+  const [tiering, setTier] = useState<{ tier: SequenceTier; fourK: boolean } | null>(null);
+  const tier = tiering?.tier;
+  const fourK = tiering?.fourK ?? false;
+  /** Phone-shaped screen: strips, focal point eases to the face, no pointer parallax. */
+  const mobile = tier === "m";
 
   useEffect(() => {
-    const mq = window.matchMedia(`(max-width: ${MOBILE_BP - 1}px)`);
-    const update = () => setMobile(mq.matches);
+    // Switching shape (strip ↔ full frame) always re-tiers; within full
+    // frames only upgrade, so resizing a window never reloads smaller frames.
+    const update = () =>
+      setTier((cur) => {
+        const next = pickTier();
+        if (!cur) return next;
+        if (next.tier === "m" || cur.tier === "m") return next.tier === cur.tier && next.fourK === cur.fourK ? cur : next;
+        const tierUp = cur.tier === "xl" ? "xl" : next.tier;
+        const fourKUp = cur.fourK || next.fourK;
+        return tierUp === cur.tier && fourKUp === cur.fourK ? cur : { tier: tierUp, fourK: fourKUp };
+      });
     update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
+    let t = 0;
+    const onResize = () => {
+      clearTimeout(t);
+      t = window.setTimeout(update, 250);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
 
   /* ── frame loading + drawing ─────────────────────────────────────────── */
@@ -99,13 +184,15 @@ export default function AboutScrollSection() {
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
     }
-    const { dw, dh, ox, oy } = cover(W, H, focalFor(index, mobile));
+    // centred horizontally everywhere: the phone (m) images are framed for a centred crop
+    const { dw, dh, ox, oy } = cover(W, H, img.naturalWidth, img.naturalHeight, 0.5, focalYFor(index));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.drawImage(img, ox, oy, dw, dh);
+    drawSpeedLines(ctx, W, H, speedLineStrength(index));
   };
 
   useEffect(() => {
-    if (reduce) return;
+    if (reduce || !tier) return;
     const n = sequence.frameCount;
     const frames: (HTMLImageElement | undefined)[] = new Array(n);
     framesRef.current = frames;
@@ -116,14 +203,20 @@ export default function AboutScrollSection() {
         const img = new Image();
         img.decoding = "async";
         img.onload = () => {
-          if (cancelled) return resolve();
-          frames[i] = img;
-          // repaint if this frame is the one (or closer to the one) on screen
-          if (Math.abs(i - currentRef.current) <= 2 || i === 0) draw(currentRef.current);
-          resolve();
+          // Decode off the main thread before the frame can be drawn, so the
+          // clip never stalls on a decode mid-play.
+          const ready = img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+          ready.then(() => {
+            if (cancelled) return resolve();
+            frames[i] = img;
+            // repaint if this frame is the one (or closer to the one) on screen
+            if (Math.abs(i - currentRef.current) <= 2 || i === 0) draw(currentRef.current);
+            resolve();
+          });
         };
         img.onerror = () => resolve();
-        img.src = sequence.frame(i, mobile);
+        // first + last frame are on screen longest: full 4K on 4K screens
+        img.src = sequence.frame(i, fourK && (i === 0 || i === n - 1) ? "4k" : tier);
       });
 
     // frame 0 first, then the rest 4 at a time
@@ -171,44 +264,77 @@ export default function AboutScrollSection() {
       cancelIdle();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mobile, reduce]);
+  }, [tier, fourK, reduce]);
 
   /* ── scroll timeline ─────────────────────────────────────────────────── */
   useGSAP(
     () => {
-      if (reduce || !sectionRef.current) return;
+      // wait until the screen has picked its tier (phone vs desktop framing)
+      if (reduce || !tier || !sectionRef.current) return;
       const { framesEnd, introStart } = sequence.phases;
       const last = sequence.frameCount - 1;
 
       // The live portrait layer (push-in, parallax) shows only on the last
       // frame, which is the same image, so the handoff is invisible.
       const setPortrait = (i: number) => {
-        if (portraitRef.current) portraitRef.current.style.visibility = i >= last ? "visible" : "hidden";
+        const show = i >= last;
+        if (portraitRef.current) portraitRef.current.style.visibility = show ? "visible" : "hidden";
+        const px = parallaxRef.current;
+        if (show !== px.shown) {
+          px.shown = show;
+          px.origin = null;
+          if (!show) px.reset();
+        }
       };
       setPortrait(0);
 
-      const state = { f: 0 };
+      /* Seal accent: chakra flash + shockwave ring + a short camera shake. */
+      const seal = sequence.effects.seal;
+      const playSeal = () => {
+        const fl = flashRef.current;
+        const ring = ringRef.current;
+        const cv = canvasRef.current;
+        if (fl) {
+          gsap.killTweensOf(fl);
+          gsap.fromTo(fl, { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.07, ease: "power2.out" });
+          gsap.to(fl, { opacity: 0, scale: 1.15, duration: 0.55, delay: 0.07, ease: "power2.out" });
+        }
+        if (ring) {
+          gsap.killTweensOf(ring);
+          gsap.fromTo(ring, { opacity: 0.9, scale: 0.15, xPercent: -50, yPercent: -50 }, { opacity: 0, scale: 2.4, duration: 0.6, ease: "expo.out" });
+        }
+        if (cv) {
+          gsap.killTweensOf(cv);
+          const shake = gsap.timeline({ onComplete: () => void gsap.set(cv, { x: 0, y: 0 }) });
+          [[-4, 2], [3, -3], [-2, 2], [1, -1]].forEach(([x, y]) => shake.to(cv, { x, y, duration: 0.04, ease: "none" }));
+          shake.to(cv, { x: 0, y: 0, duration: 0.06, ease: "power2.out" });
+        }
+      };
+
+      const showFrame = (i: number) => {
+        const prev = currentRef.current;
+        if (i === prev) return;
+        currentRef.current = i;
+        draw(i);
+        setPortrait(i);
+        // only while actually playing (not a jump, e.g. reloading mid-page)
+        if (forward && prev < seal.frame && i >= seal.frame && i - prev <= 3) playSeal();
+      };
+
+      /* Clip state: `f` is the (fractional) frame, advanced by time, not scroll. */
+      const { fps, playAt, reverseAt } = sequence.cutscene;
+      let f = 0;
+      let forward = false;
+      const setForward = (v: boolean) => {
+        if (v === forward) return;
+        forward = v;
+        if (hintRef.current) gsap.to(hintRef.current, { opacity: v ? 0 : 1, duration: 0.4, overwrite: true });
+      };
+
       // Paused: the ticker below plays it toward the scroll position.
       const tl = gsap.timeline({ paused: true, defaults: { ease: "none" } });
 
-      tl.to(
-        state,
-        {
-          f: last,
-          duration: framesEnd,
-          onUpdate: () => {
-            const i = Math.round(state.f);
-            if (i !== currentRef.current) {
-              currentRef.current = i;
-              draw(i);
-              setPortrait(i);
-            }
-          },
-        },
-        0,
-      )
-        .to(hintRef.current, { opacity: 0, duration: 0.12 }, 0.02)
-        .fromTo(shadeRef.current, { opacity: 0 }, { opacity: 1, duration: introStart + 0.1 - framesEnd }, framesEnd)
+      tl.fromTo(shadeRef.current, { opacity: 0 }, { opacity: 1, duration: introStart + 0.1 - framesEnd }, framesEnd)
         .fromTo(
           pushRef.current,
           { scale: 1, y: 0 },
@@ -231,36 +357,91 @@ export default function AboutScrollSection() {
         );
       }
 
-      /* Follow the scroll with smoothing and a speed cap, so a fast flick
-         (native momentum on phones) still plays every frame instead of
-         snapping to the portrait. */
+      /* The portrait timeline follows the scroll with smoothing and a speed
+         cap; it is held at framesEnd until the clip has finished. */
       const follow = window.matchMedia("(pointer: coarse)").matches ? sequence.follow.touch : sequence.follow.desktop;
       let target = 0;
+      let dir = 1;
       let synced = false;
+      const { rampS, maxStart } = sequence.handoff;
+      let sinceEnd = 0;
+      /**
+       * Scroll progress where the portrait phase starts. Set when the clip
+       * finishes (to wherever the scroll is by then), so the push-in and text
+       * follow only the scrolling done after the clip, and nothing moves on
+       * its own when the clip ends. Capped by maxStart so there's always
+       * scroll left for the text.
+       */
+      let t0: number = framesEnd;
+      let done = false;
       const st = ScrollTrigger.create({
         trigger: wrapRef.current,
         start: "top top",
         end: "bottom bottom",
-        onUpdate: (self) => (target = self.progress),
+        onUpdate: (self) => {
+          target = self.progress;
+          dir = self.direction;
+        },
         onRefresh: (self) => {
           target = self.progress;
           // First layout (or a reload mid-page): start where the page is.
           if (!synced) {
             synced = true;
+            if (target > playAt) {
+              f = last;
+              done = true;
+              sinceEnd = rampS;
+              setForward(true);
+              showFrame(last);
+            }
             tl.progress(target);
           }
         },
       });
       const tick = (_time: number, deltaMs: number) => {
+        const dt = Math.min(deltaMs, 100) / 1000;
         const cur = tl.progress();
-        const gap = target - cur;
+
+        // Direction of the clip: scrolling down into the section plays it,
+        // scrolling back up into the clip zone rewinds it.
+        if (dir > 0 && target > playAt) setForward(true);
+        else if (dir < 0 && target < (done ? Math.max(reverseAt, t0) : reverseAt)) setForward(false);
+
+        if (forward && f < last) {
+          const nf = Math.min(last, f + fps * dt);
+          // stall (rather than skip) if the next frame hasn't loaded yet
+          if (framesRef.current[Math.floor(nf)]) f = nf;
+        } else if (!forward && f > 0 && cur <= framesEnd + 1e-4) {
+          // rewind only once the portrait is back at its starting framing
+          f = Math.max(0, f - fps * dt);
+        }
+        showFrame(forward ? Math.floor(f) : Math.ceil(f));
+
+        // Handoff: the pan has just eased to a stop, so the push-in starts
+        // from rest and accelerates (ease-in on its speed) rather than
+        // jumping straight to full catch-up speed.
+        if (f >= last) sinceEnd = Math.min(sinceEnd + dt, rampS);
+        else sinceEnd = 0;
+        const t = sinceEnd / rampS;
+        const ramp = t * t * (3 - 2 * t);
+
+        const isDone = f >= last;
+        if (isDone && !done) t0 = Math.min(Math.max(target, framesEnd), maxStart);
+        done = isDone;
+        const goal =
+          isDone && forward
+            ? target <= t0
+              ? framesEnd
+              : framesEnd + ((target - t0) / (1 - t0)) * (1 - framesEnd)
+            : Math.min(target, framesEnd);
+        const gap = goal - cur;
         if (Math.abs(gap) < 1e-4) {
-          if (gap !== 0) tl.progress(target);
+          if (gap !== 0) tl.progress(goal);
           return;
         }
-        const dt = Math.min(deltaMs, 100) / 1000;
-        const maxStep = follow.maxRate * dt;
-        const step = gap * (1 - Math.exp(-dt / follow.lag));
+        const k = gap > 0 ? Math.max(ramp, 0.02) : 1;
+        const maxStep = follow.maxRate * dt * k;
+        const step = gap * (1 - Math.exp(-dt / follow.lag)) * k;
         tl.progress(cur + Math.max(-maxStep, Math.min(maxStep, step)));
       };
       gsap.ticker.add(tick);
@@ -274,7 +455,9 @@ export default function AboutScrollSection() {
         window.removeEventListener("resize", onResize);
       };
     },
-    { scope: wrapRef, dependencies: [reduce, mobile] },
+    // revertOnUpdate: without it a re-run (e.g. the tier resolving to phone)
+    // left the previous run's ticker + ScrollTrigger alive, drawing with stale framing
+    { scope: wrapRef, dependencies: [reduce, mobile, !!tier], revertOnUpdate: true },
   );
 
   /* ── pointer parallax on the portrait (desktop, fine pointer) ────────── */
@@ -287,6 +470,14 @@ export default function AboutScrollSection() {
     const target = { x: 0, y: 0 };
     const cur = { x: 0, y: 0 };
     let raf = 0;
+    const pr = parallaxRef.current;
+    pr.reset = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      target.x = target.y = cur.x = cur.y = 0;
+      if (bgLayerRef.current) bgLayerRef.current.style.translate = "";
+      if (subjectLayerRef.current) subjectLayerRef.current.style.translate = "";
+    };
     const tick = () => {
       cur.x += (target.x - cur.x) * 0.08;
       cur.y += (target.y - cur.y) * 0.08;
@@ -301,21 +492,27 @@ export default function AboutScrollSection() {
     };
     const onMove = (e: PointerEvent) => {
       const r = section.getBoundingClientRect();
-      if (e.clientY < r.top || e.clientY > r.bottom) return;
-      target.x = ((e.clientX - r.left) / r.width - 0.5) * 2;
-      target.y = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      if (!pr.shown || e.clientY < r.top || e.clientY > r.bottom) return;
+      if (!pr.origin) pr.origin = { x: e.clientX, y: e.clientY };
+      // relative to where the pointer was at the handoff (half the stage = full shift)
+      const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+      target.x = clamp(((e.clientX - pr.origin.x) / r.width) * 2);
+      target.y = clamp(((e.clientY - pr.origin.y) / r.height) * 2);
       if (!raf) raf = requestAnimationFrame(tick);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => {
       window.removeEventListener("pointermove", onMove);
-      cancelAnimationFrame(raf);
+      pr.reset();
+      pr.reset = () => {};
     };
   }, [reduce, mobile]);
 
-  const portraitSrc = mobile ? sequence.portrait.mobile : sequence.portrait.desktop;
+  const portraitSrc = tier ? sequence.portraitSrc(fourK ? "4k" : tier) : undefined;
+  /** Where the seal accent centres: the hands on frame seal.frame, which sit higher in the wide frames. */
+  const sealAt = mobile ? sequence.effects.seal.at : sequence.effects.seal.atWide;
   const subject = sequence.portrait.subject;
-  const objectPosition = `${(mobile ? sequence.face.x : 0.5) * 100}% 50%`;
+  const objectPosition = "50% 50%";
   /** Intro lines start hidden and are faded in by the timeline. */
   const hidden = reduce ? undefined : { opacity: 0 };
 
@@ -333,6 +530,26 @@ export default function AboutScrollSection() {
       {/* Frames. Bleeds 16px like the portrait layers so the last frame and
           the live portrait share the exact same geometry. */}
       {!reduce && <canvas ref={canvasRef} aria-hidden className="absolute -inset-4 h-[calc(100%+2rem)] w-[calc(100%+2rem)]" />}
+
+      {/* Seal accent: chakra flash + shockwave ring, centred on the hands */}
+      {!reduce && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden mix-blend-screen">
+          <div
+            ref={flashRef}
+            className="absolute inset-0"
+            style={{
+              opacity: 0,
+              transformOrigin: `${sealAt.x * 100}% ${sealAt.y * 100}%`,
+              backgroundImage: `radial-gradient(circle at ${sealAt.x * 100}% ${sealAt.y * 100}%, rgb(255 244 240 / 0.85) 0%, rgb(251 59 100 / 0.5) 14%, rgb(251 59 100 / 0.14) 34%, transparent 58%)`,
+            }}
+          />
+          <div
+            ref={ringRef}
+            className="absolute aspect-square w-[42vmin] rounded-full border-2 border-[#fb3b64] shadow-[0_0_24px_rgb(251_59_100/0.8),inset_0_0_18px_rgb(251_59_100/0.6)]"
+            style={{ opacity: 0, left: `${sealAt.x * 100}%`, top: `${sealAt.y * 100}%` }}
+          />
+        </div>
+      )}
 
       {/* Portrait: takes over from the canvas on the last frame (static under reduced motion) */}
       <div ref={portraitRef} className="absolute inset-0" style={reduce ? undefined : { visibility: "hidden" }}>

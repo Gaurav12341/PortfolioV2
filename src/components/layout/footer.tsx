@@ -51,10 +51,12 @@ export default function Footer() {
 
   return (
     <footer className="relative w-full overflow-hidden border-t border-line pt-24 pb-8 md:pt-32">
-      {/* one static glow; no looping blobs */}
+      {/* one static glow; no looping blobs. A gradient, not a blurred shape:
+          a 120px CSS blur stalled iPhones for ~1.9s whenever the footer
+          repainted (e.g. the collab summon over it). */}
       <div
         aria-hidden
-        className="pointer-events-none absolute -bottom-40 left-1/2 -z-10 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-brand/15 blur-[120px]"
+        className="pointer-events-none absolute -bottom-[400px] left-1/2 -z-10 h-[900px] w-[1300px] -translate-x-1/2 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-brand)_12%,transparent),color-mix(in_srgb,var(--color-brand)_6%,transparent)_45%,transparent)]"
       />
 
       <div className="container-page">

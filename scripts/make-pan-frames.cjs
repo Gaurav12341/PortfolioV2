@@ -16,21 +16,26 @@ const path = require("path");
 const sharp = require("sharp");
 
 const ROOT = path.join(__dirname, "..");
-const FRAMES = path.join(ROOT, "public/_incoming/frames");
-const PORTRAIT = path.join(ROOT, "public/_incoming/portrait-generated.jpg");
+/**
+ * Env overrides for the 4K (AI-upscaled) set, see docs/SEQUENCE.md:
+ *   PAN_SCALE=2 PAN_FRAMES=public/_incoming/frames-4k PAN_PORTRAIT=public/_incoming/portrait-4k.jpg
+ */
+const S = Number(process.env.PAN_SCALE) || 1;
+const FRAMES = path.join(ROOT, process.env.PAN_FRAMES || "public/_incoming/frames");
+const PORTRAIT = path.join(ROOT, process.env.PAN_PORTRAIT || "public/_incoming/portrait-generated.jpg");
 
-const W = 1920;
-const H = 1080;
+const W = 1920 * S;
+const H = 1080 * S;
 const FROM = 27; // last illustrated frame
 const TO = 46; // last frame = the portrait
 const STEPS = TO - FROM;
 /** Portrait x-offset at FROM: its doorway sits at ~71% of the width there. */
 const START_OFF = 0.48 * W;
 /** Soft left edge of the portrait where it meets the previous scene. */
-const FEATHER = 160;
+const FEATHER = 160 * S;
 /** Streak length (px) per px/frame of pan speed, and its cap. */
 const BLUR_PER_PX = 1.1;
-const MAX_BLUR = 140;
+const MAX_BLUR = 140 * S;
 
 /** Quadratic ease-out: fast whip-in, long gentle settle. */
 const offAt = (k) => START_OFF * Math.pow(1 - k / STEPS, 2);

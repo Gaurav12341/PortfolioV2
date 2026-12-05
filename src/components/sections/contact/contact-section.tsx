@@ -99,7 +99,8 @@ export default function ContactSection() {
         <div className="mt-12 grid grid-cols-1 gap-y-8 md:mt-16 lg:grid-cols-12 lg:gap-x-12">
           <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-8">
             <motion.div ref={cardRef} className="relative" style={reduce ? undefined : { y: cardY }}>
-              <div aria-hidden className="absolute -inset-4 rounded-[2.5rem] bg-brand/20 blur-3xl" />
+              {/* glow as a gradient: a large CSS blur on a moving card stalls iPhones */}
+              <div aria-hidden className="absolute -inset-16 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-brand)_20%,transparent),color-mix(in_srgb,var(--color-brand)_14%,transparent)_55%,transparent)]" />
               <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-line bg-surface-solid lg:aspect-[5/4]">
                 <motion.div className="absolute inset-x-0 -inset-y-[6%]" style={reduce ? undefined : { y: imgY }}>
                   <picture className="block size-full">
