@@ -337,7 +337,8 @@ export function AboutDepth() {
             {/* 1 · accent glow (moves least) */}
             <Plane {...plane} z={-240} index={1} label="glow" depth={0.15} corner="tr">
               <motion.div aria-hidden className="absolute -inset-10" style={still ?? glow}>
-                <div className="absolute left-1/2 top-[38%] size-[70vmin] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/15 blur-[90px]" />
+                {/* a gradient, not blur-[90px]: a large CSS blur in a moving plane stalls iPhones */}
+                <div className="absolute left-1/2 top-[38%] size-[calc(70vmin+180px)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-brand)_15%,transparent),color-mix(in_srgb,var(--color-brand)_7%,transparent)_50%,transparent)]" />
               </motion.div>
             </Plane>
 

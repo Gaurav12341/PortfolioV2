@@ -24,7 +24,7 @@ const MAX_PIECES = 140;
 /** Page regions to blast (the nav, the page, the footer, the scrollbar). */
 const ROOTS = "header, main, footer, .kunai-track";
 
-type Piece = { el: HTMLElement | SVGElement; dist: number; dx: number; dy: number };
+type Piece = { el: HTMLElement | SVGElement; dist: number; dx: number; dy: number; w: number };
 
 function hasOwnText(el: Element) {
   for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent!.trim()) return true;
@@ -40,7 +40,7 @@ function collect(exclude: Element, ox: number, oy: number): Piece[] {
   const take = (el: HTMLElement | SVGElement, r: DOMRect) => {
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
-    out.push({ el, dist: Math.hypot(cx - ox, cy - oy), dx: cx - ox, dy: cy - oy });
+    out.push({ el, dist: Math.hypot(cx - ox, cy - oy), dx: cx - ox, dy: cy - oy, w: r.width });
   };
 
   const visit = (el: Element) => {
@@ -96,7 +96,18 @@ function unclip(pieces: Piece[]) {
       a.style.overflow = "visible";
     }
   }
-  return () => touched.forEach((v, a) => (a.style.overflow = v));
+  // …but not past the screen: pieces thrown off the edge would widen the
+  // page, and a phone then zooms out to fit it (the whole stage jumps, and
+  // the relayout + resize handlers froze the main thread for ~0.6s)
+  const root = document.documentElement;
+  const body = document.body;
+  const was = [root.style.overflowX, body.style.overflowX];
+  root.style.overflowX = "clip";
+  body.style.overflowX = "clip";
+  return () => {
+    touched.forEach((v, a) => (a.style.overflow = v));
+    [root.style.overflowX, body.style.overflowX] = was;
+  };
 }
 
 /**
@@ -122,7 +133,7 @@ export function scatterPage(exclude: Element, ox: number, oy: number): Scatter {
   const reclip = unclip(pieces);
   const reach = Math.max(window.innerWidth, window.innerHeight);
 
-  const anims = pieces.map(({ el, dist, dx, dy }, i) => {
+  const anims = pieces.map(({ el, dist, dx, dy, w }, i) => {
     // direction away from the eye (random for anything sitting right on it)
     let ux = dx / (dist || 1);
     let uy = dy / (dist || 1);
@@ -147,7 +158,9 @@ export function scatterPage(exclude: Element, ox: number, oy: number): Scatter {
     const side = j(2) * 0.35; // a little sideways drift
     const tx = (ux - uy * side) * throwPx;
     const ty = (uy + ux * side) * throwPx;
-    const small = el.getBoundingClientRect().width < 160;
+    // measured in collect(): reading it here, after the previous piece's
+    // animation started, forced a style recalc per piece
+    const small = w < 160;
     const rot = j(3) * (small ? 220 : 70);
     // starts when the ripple ring reaches it
     const delay = dist / RIPPLE_PX_PER_MS;
