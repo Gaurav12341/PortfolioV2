@@ -509,6 +509,8 @@ export default function AboutScrollSection() {
   }, [reduce, mobile]);
 
   const portraitSrc = tier ? sequence.portraitSrc(fourK ? "4k" : tier) : undefined;
+  /** Where the seal accent centres: the hands on frame seal.frame, which sit higher in the wide frames. */
+  const sealAt = mobile ? sequence.effects.seal.at : sequence.effects.seal.atWide;
   const subject = sequence.portrait.subject;
   const objectPosition = "50% 50%";
   /** Intro lines start hidden and are faded in by the timeline. */
@@ -537,14 +539,14 @@ export default function AboutScrollSection() {
             className="absolute inset-0"
             style={{
               opacity: 0,
-              transformOrigin: `${sequence.effects.seal.at.x * 100}% ${sequence.effects.seal.at.y * 100}%`,
-              backgroundImage: `radial-gradient(circle at ${sequence.effects.seal.at.x * 100}% ${sequence.effects.seal.at.y * 100}%, rgb(255 244 240 / 0.85) 0%, rgb(251 59 100 / 0.5) 14%, rgb(251 59 100 / 0.14) 34%, transparent 58%)`,
+              transformOrigin: `${sealAt.x * 100}% ${sealAt.y * 100}%`,
+              backgroundImage: `radial-gradient(circle at ${sealAt.x * 100}% ${sealAt.y * 100}%, rgb(255 244 240 / 0.85) 0%, rgb(251 59 100 / 0.5) 14%, rgb(251 59 100 / 0.14) 34%, transparent 58%)`,
             }}
           />
           <div
             ref={ringRef}
             className="absolute aspect-square w-[42vmin] rounded-full border-2 border-[#fb3b64] shadow-[0_0_24px_rgb(251_59_100/0.8),inset_0_0_18px_rgb(251_59_100/0.6)]"
-            style={{ opacity: 0, left: `${sequence.effects.seal.at.x * 100}%`, top: `${sequence.effects.seal.at.y * 100}%` }}
+            style={{ opacity: 0, left: `${sealAt.x * 100}%`, top: `${sealAt.y * 100}%` }}
           />
         </div>
       )}

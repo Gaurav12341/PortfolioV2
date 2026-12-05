@@ -31,12 +31,19 @@ rm -rf $IN $OUT
 # 3. 4K pan frames 28–46 from the upscaled frame 27 + portrait.
 PAN_SCALE=2 PAN_FRAMES=public/_incoming/frames-4k PAN_PORTRAIT=public/_incoming/portrait-4k.jpg node scripts/make-pan-frames.cjs
 
-# 4. Export the desktop tiers (~2 min): d 1600, xl 2560, 4k (first/last frame + portrait).
+# 4. Desktop hand sign (frames 0–21): the camera starts pulled back and low on the hand-sign
+#    scene so the whole hand shows, tilts up to centre over frames 3–9 as the hand rises, and
+#    eases to the original framing by frame 21. It prints where the seal lands on frame 7:
+#    copy that into effects.seal.atWide in src/content/sequence.ts.
+#    Writes public/_incoming/frames-4k-desktop/, which step 5 prefers over frames-4k.
+node scripts/make-desktop-hand.cjs
+
+# 5. Export the desktop tiers (~2 min): d 1600, xl 2560, 4k (first/last frame + portrait).
 node scripts/export-sequence.cjs
 
-# 5. Phone tier (m, 1482×2400): tall portrait (whole pose), the pan into it, and the
-#    hand-sign frames at the same scale as the portrait art, on a tall background.
-#    Needs mobile-9x16/gen-2x.png and mobile-9x16/hand/gen-2x.png (see "Phone portrait").
+# 6. Phone tier (m, 1482×2400): tall portrait (whole pose), the pan into it, and the
+#    hand-sign frames (windows onto the same hand-sign scene as desktop).
+#    Needs mobile-9x16/gen-2x.png (see "Phone portrait") and the plate (see "Hand-sign scene").
 node scripts/make-phone-ending.cjs
 ```
 
@@ -63,16 +70,31 @@ centred between the fingertips and the face. With a new generated image, rerun
 `node public/_incoming/mobile-9x16/align.cjs "$PWD" <gen-raw.png> public/_incoming/portrait-4k.jpg`
 and copy its scale/dx/dy into `ALIGN` in the script.
 
-The hand-sign frames sit on one generated tall background with no hand and no clouds
-(`hand/bg-2x.png`: Gemini, from `hand/bg-canvas-9x16.png`, which has frame 15 at exactly the
-phone scale; its corner mark painted out → `bg-clean.png`, then upscaled like above). For
-frames 0–21 the script cuts the original hand (skin + whatever differs from a hand-free
-background it rebuilds from frames 0–19) and the clouds (by whiteness) out of each frame and
-places them on it, so there's no seam. Frames 0–5 run off the original's bottom edge, so they
-use the per-pose generated full-hand images whole: `hand/gen-f0-2x.png` (0–3) and `hand/gen-f5-2x.png` (4–5)
-(aligned on the finger area with align.cjs, `RX0=1100 RX1=2700 RY0=1300 RY1=2100`). From frame 22
-the whip-pan uses the original frames whole. After regenerating, bump `assetVersion` in
-src/content/sequence.ts so browsers drop their cached frames.
+## Hand-sign scene (frames 0–23, desktop and phone)
+
+`scripts/hand-scene.cjs` builds one scene per hand-sign frame: the original 4K frame, placed
+whole on a generated background plate that extends it on every side, plus (frames 0–5, whose
+fingers run off the original's bottom edge) the fingertips from the generated full-hand images
+`hand/gen-f0-2x.png` (0–3) and `hand/gen-f5-2x.png` (4–5) (aligned with align.cjs,
+`RX0=1100 RX1=2700 RY0=1300 RY1=2100`), skin-masked and colour-matched. The plate is matched
+to each frame along its edges (per-column at top and bottom). The original art slowly pulls back across the
+hand sign (its beam narrows ~13% from frame 6 to 20), so the plate is zoomed per frame to match
+(`BG_ZOOM` in hand-scene.cjs, fitted to the beam edges); a static plate showed two beam widths. Desktop frames 0–6 and phone frames
+0–23 are crops of these scenes, so the background never changes under the hand (Dec 2026: the
+phone used three different generated backgrounds before, which jumped at frames 3→4 and 5→6).
+
+The plate: `public/_incoming/plate/plate.png`, Gemini outpaint of `plate-canvas.png` (frame 0
+with the hand cut out, centred in a 2048² canvas; `placement.json` says where; prompt in
+`plate/PROMPT.md`). The Gemini sparkle mark (bottom right) is painted out → `plate-clean.png`, then
+upscaled → `plate-2x.png`:
+
+```bash
+.venv-tools/realesrgan/realesrgan-ncnn-vulkan.exe -i public/_incoming/plate/plate-clean.png -o public/_incoming/plate/plate-2x.png -n realesr-animevideov3 -s 2
+```
+
+From frame 22 the phone whip-pan fades into the original frames whole (with their stretched edge
+rows). After regenerating, bump `assetVersion` in src/content/sequence.ts so browsers drop
+their cached frames. The old phone backgrounds (`hand/bg-2x.png` etc.) are no longer used.
 
 ## Using a reshoot
 

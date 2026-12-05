@@ -12,7 +12,7 @@ const tierDir: Record<SequenceTier, string> = { m: "m/", d: "", xl: "xl/", "4k":
  * Bump whenever public/sequence/ is regenerated: the file names stay the same,
  * and browsers (iOS especially) otherwise keep showing cached frames.
  */
-const assetVersion = "14";
+const assetVersion = "17";
 
 export const sequence = {
   /**
@@ -86,13 +86,15 @@ export const sequence = {
   /**
    * Anime accents drawn over the clip (forward play only for the flash).
    * `seal`: frame where the hand sign locks → chakra flash, shockwave ring
-   * and a small camera shake; `at` is where it centres (0–1 of the stage).
+   * and a small camera shake; `at` is where it centres (0–1 of the stage) on
+   * phones, `atWide` on wider screens, whose frames are framed lower (printed
+   * by scripts/make-desktop-hand.cjs).
    * `speedLines`: horizontal streaks over the whip-pan; strength ramps up
    * from `from` to `peak`, holds to `holdTo`, then fades out by `to` as the
    * pan settles. `count` lines per frame, redrawn every frame (anime jitter).
    */
   effects: {
-    seal: { frame: 7, at: { x: 0.47, y: 0.55 } },
+    seal: { frame: 7, at: { x: 0.47, y: 0.55 }, atWide: { x: 0.475, y: 0.488 } },
     speedLines: { from: 20, peak: 25, holdTo: 30, to: 38, count: 38 },
   },
 
