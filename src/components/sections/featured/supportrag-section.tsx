@@ -9,6 +9,109 @@ import { DemoVideo } from "@/components/media/DemoVideo";
 import { supportRag, supportRagDiagram } from "@/content/supportrag";
 import { cn } from "@/lib/utils";
 import { HandNote } from "@/components/common/hand-note";
+import { AnimatePresence, motion, type Transition } from "motion/react";
+import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
+
+/** Strong ease-out (same curve as --ease-out in the animate skill). */
+const EASE_OUT: Transition["ease"] = [0.23, 1, 0.32, 1];
+
+/**
+ * "Engineering decisions" accordion. A button + animated panel instead of
+ * <details>, because <details> hides its content the instant it closes, so
+ * it can't animate out. Opens with a height + fade (the cards rise in with a
+ * short stagger); closes faster with no stagger. Reduced motion: fade only.
+ */
+function DecisionsPanel({ kept, decisions }: { kept: string; decisions: readonly { name: string; why: string }[] }) {
+  const [open, setOpen] = React.useState(false);
+  const reduce = useReducedMotionSafe();
+  const panelId = React.useId();
+
+  return (
+    <div className="rounded-3xl border border-line bg-surface-solid/60 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center gap-4 rounded-3xl p-5 text-left md:p-7"
+      >
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-accent-text">
+          <FlaskConical className="size-5" aria-hidden />
+        </span>
+        <span className="flex-1">
+          <span className="flex items-baseline gap-4">
+            <span className="block text-h3 font-semibold">Engineering decisions</span>
+            <HandNote className="-rotate-2">
+              <span aria-hidden>↙ </span>the ones the numbers killed
+            </HandNote>
+          </span>
+          <span className="mt-0.5 block text-sm text-muted-foreground">
+            What I tried, measured, and turned off: {decisions.length} experiments
+          </span>
+        </span>
+        <ChevronDown
+          className={cn(
+            "size-5 shrink-0 text-muted-foreground transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]",
+            open && "rotate-180",
+          )}
+          aria-hidden
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            id={panelId}
+            key="panel"
+            className="overflow-hidden"
+            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={
+              reduce
+                ? { opacity: 1, transition: { duration: 0.2 } }
+                : {
+                    height: "auto",
+                    opacity: 1,
+                    transition: { height: { duration: 0.36, ease: EASE_OUT }, opacity: { duration: 0.25, ease: EASE_OUT } },
+                  }
+            }
+            exit={
+              reduce
+                ? { opacity: 0, transition: { duration: 0.15 } }
+                : {
+                    height: 0,
+                    opacity: 0,
+                    transition: { height: { duration: 0.28, ease: EASE_OUT }, opacity: { duration: 0.18, ease: EASE_OUT } },
+                  }
+            }
+          >
+            <div className="pb-2">
+              <p className="px-5 pb-3 text-sm font-medium text-foreground md:px-7">{kept}</p>
+              <ul className="grid gap-3 px-5 pb-5 md:grid-cols-2 md:px-7">
+                {decisions.map((d, i) => (
+                  <motion.li
+                    key={d.name}
+                    className="rounded-2xl border border-line bg-background/60 p-4"
+                    initial={reduce ? false : { opacity: 0, transform: "translateY(10px)" }}
+                    animate={{ opacity: 1, transform: "translateY(0px)" }}
+                    transition={{ duration: 0.35, ease: EASE_OUT, delay: 0.06 + i * 0.045 }}
+                  >
+                    <p className="flex items-center gap-2 font-mono text-[13px] font-semibold text-foreground">
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                        off
+                      </span>
+                      {d.name}
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{d.why}</p>
+                  </motion.li>
+                ))}
+              </ul>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 /**
  * Featured project: SupportRAG (PHASES.md · Phase 3).
@@ -23,7 +126,7 @@ export default function SupportRagSection() {
     <section
       id="supportrag"
       aria-labelledby="supportrag-title"
-      className="relative w-full scroll-mt-[88px] py-24 md:py-32"
+      className="relative w-full py-24 md:py-32"
     >
       <div className="container-page">
         {/* Header */}
@@ -102,7 +205,7 @@ export default function SupportRagSection() {
             <div>
               <h3 className="text-h3 font-semibold">How it works</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Hover or tap a stage for details. Pick a step to trace it.
+                Pick a step to trace it. Click any stage to break it and see what fails.
               </p>
             </div>
             <div
@@ -142,42 +245,7 @@ export default function SupportRagSection() {
 
         {/* Engineering decisions */}
         <Reveal className="mt-8">
-          <details className="group rounded-3xl border border-line bg-surface-solid/60 backdrop-blur-sm open:pb-2">
-            <summary className="flex cursor-pointer list-none items-center gap-4 rounded-3xl p-5 md:p-7 [&::-webkit-details-marker]:hidden">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-accent-text">
-                <FlaskConical className="size-5" aria-hidden />
-              </span>
-              <span className="flex-1">
-                <span className="flex items-baseline gap-4">
-                  <span className="block text-h3 font-semibold">Engineering decisions</span>
-                  <HandNote className="-rotate-2">
-                    <span aria-hidden>↙ </span>the ones the numbers killed
-                  </HandNote>
-                </span>
-                <span className="mt-0.5 block text-sm text-muted-foreground">
-                  What I tried, measured, and turned off — {p.decisions.length} experiments
-                </span>
-              </span>
-              <ChevronDown
-                className="size-5 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-180"
-                aria-hidden
-              />
-            </summary>
-            <p className="px-5 pb-3 text-sm font-medium text-foreground md:px-7">{p.kept}</p>
-            <ul className="grid gap-3 px-5 pb-5 md:grid-cols-2 md:px-7">
-              {p.decisions.map((d) => (
-                <li key={d.name} className="rounded-2xl border border-line bg-background/60 p-4">
-                  <p className="flex items-center gap-2 font-mono text-[13px] font-semibold text-foreground">
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                      off
-                    </span>
-                    {d.name}
-                  </p>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{d.why}</p>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <DecisionsPanel kept={p.kept} decisions={p.decisions} />
         </Reveal>
 
         {/* Stack + links */}

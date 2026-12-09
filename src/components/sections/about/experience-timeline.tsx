@@ -26,7 +26,7 @@ export function ExperienceTimeline() {
               Experience
             </h2>
             <p className="mt-4 max-w-sm text-muted-foreground">
-              Two years of backend and AI work at Honeywell: .NET services across 50+ healthcare networks, and the RAG
+              2.5+ years of backend and AI work at Honeywell, after a 6-month internship there: .NET services across 50+ healthcare networks, and the RAG
               and agent tools built on top of them.
             </p>
           </Reveal>

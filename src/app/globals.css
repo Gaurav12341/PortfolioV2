@@ -54,6 +54,8 @@
   --color-brand: var(--accent);
   --color-brand-fg: var(--accent-fg);
   --color-accent-text: var(--accent-text);
+  /* Failure state in the pipeline diagrams ("break it"): a true red, not the brand pink-red */
+  --color-fault: var(--fault);
 
   /* shadcn semantic names → plan tokens */
   --color-background: var(--bg);
@@ -112,6 +114,7 @@
   --muted: #5e5660;
   --accent: #e11d48;
   --accent-text: #be123c; /* accent for small text: #e11d48 is only 3.9:1 on --bg */
+  --fault: #dc2626;
   --accent-fg: #ffffff;
   --line: rgba(20, 18, 22, 0.08);
   --line-strong: rgba(20, 18, 22, 0.16);
@@ -123,6 +126,7 @@
 }
 
 .dark {
+  --fault: #ef4444;
   color-scheme: dark;
 
   --bg: #0b0a0d;
@@ -214,6 +218,59 @@
   100% {
     transform: translateY(250%);
   }
+}
+/* Diagram "break it" (components/diagram/ArchDiagram.tsx): a power cut */
+@keyframes diagram-powercut {
+  0% { opacity: 1; }
+  15% { opacity: 0.25; }
+  30% { opacity: 1; }
+  50% { opacity: 0.2; }
+  100% { opacity: 1; }
+}
+@keyframes diagram-lights-out {
+  0% { opacity: 1; }
+  25% { opacity: 0.3; }
+  40% { opacity: 0.85; }
+  60% { opacity: 0.35; }
+  100% { opacity: 0.5; }
+}
+@keyframes diagram-power-on {
+  0% { opacity: 0.5; }
+  30% { opacity: 1; }
+  45% { opacity: 0.45; }
+  100% { opacity: 1; }
+}
+@keyframes diagram-crack {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes diagram-part-left {
+  from { transform: none; }
+  to { transform: translateX(-6px); }
+}
+@keyframes diagram-part-right {
+  from { transform: none; }
+  to { transform: translateX(6px); }
+}
+@keyframes diagram-join-left {
+  from { transform: translateX(-6px); }
+  to { transform: none; }
+}
+@keyframes diagram-join-right {
+  from { transform: translateX(6px); }
+  to { transform: none; }
+}
+@keyframes diagram-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes diagram-fade-out {
+  to { opacity: 0; }
+}
+@keyframes diagram-breathe {
+  0%,
+  100% { opacity: 0.3; }
+  50% { opacity: 1; }
 }
 @keyframes dash-flow {
   to {

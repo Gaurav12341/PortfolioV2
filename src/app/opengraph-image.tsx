@@ -16,7 +16,7 @@ export default function OpengraphImage() {
     title: "Gaurav Raj",
     uppercase: true,
     lead: "Backend & AI Engineer",
-    sub: "Distributed systems and RAG pipelines that hold up under load.",
+    sub: "Distributed systems and RAG pipelines that stay up under real load.",
     chips: ["67% faster deploys", "~150 engineers on my RAG", "SupportRAG 57.5→82.5%"],
   });
 }

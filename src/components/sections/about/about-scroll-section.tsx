@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react";
 import { sequence, type SequenceTier } from "@/content/sequence";
 import { aboutIntro } from "@/content/about";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
+import { getLenis, scrollGateAt, setScrollGate } from "@/lib/scroll";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -103,6 +104,11 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, H: number, k: 
  *  framesEnd → 1   the live portrait layer takes over (pixel-identical to the
  *                  last frame), slow push-in + parallax (scroll and pointer),
  *                  the about intro fades in, then the pin releases.
+ *
+ * A scroll gate holds the visitor at the end of the pin until the clip and
+ * the intro have fully played, so a fast flick can't skip them. The "Keep
+ * scrolling" hint shows whenever the clip isn't playing: before it, and
+ * from the moment it ends until the pin releases.
  *
  * Frame 0 loads first; the rest stream in progressively and the canvas
  * shows the nearest loaded frame meanwhile. Reduced motion: the portrait
@@ -326,9 +332,15 @@ export default function AboutScrollSection() {
       let f = 0;
       let forward = false;
       const setForward = (v: boolean) => {
-        if (v === forward) return;
         forward = v;
-        if (hintRef.current) gsap.to(hintRef.current, { opacity: v ? 0 : 1, duration: 0.4, overwrite: true });
+      };
+      /** Hint hidden only while the clip plays (it would compete with it). */
+      let hintShown = true;
+      const syncHint = () => {
+        const show = !(forward && f < last);
+        if (show === hintShown || !hintRef.current) return;
+        hintShown = show;
+        gsap.to(hintRef.current, { opacity: show ? 1 : 0, duration: show ? 0.6 : 0.3, delay: show ? 0.3 : 0, overwrite: true });
       };
 
       // Paused: the ticker below plays it toward the scroll position.
@@ -416,6 +428,7 @@ export default function AboutScrollSection() {
           f = Math.max(0, f - fps * dt);
         }
         showFrame(forward ? Math.floor(f) : Math.ceil(f));
+        syncHint();
 
         // Handoff: the pan has just eased to a stop, so the push-in starts
         // from rest and accelerates (ease-in on its speed) rather than
@@ -446,12 +459,36 @@ export default function AboutScrollSection() {
       };
       gsap.ticker.add(tick);
 
+      /* Scroll gate: the end of the pin holds until everything has played.
+         Wheel and touch drags are held in Lenis (lib/scroll); this catches
+         the rest (keyboard, phone momentum, no Lenis) by snapping back. */
+      setScrollGate({ end: () => st.end, closed: () => f < last || tl.progress() < 0.995 });
+      let lastY = window.scrollY;
+      const onScroll = () => {
+        const y = window.scrollY;
+        const at = scrollGateAt(lastY);
+        // A jump of more than a screen in one event is navigation (a /#work
+        // link, find-in-page, focus moving), not a flick: let it through.
+        const jump = y - lastY > window.innerHeight;
+        if (at !== null && y > at + 1 && !jump) {
+          const lenis = getLenis();
+          if (lenis) lenis.scrollTo(at, { immediate: true, force: true });
+          else window.scrollTo(0, at);
+          lastY = at;
+          return;
+        }
+        lastY = y;
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+
       draw(currentRef.current);
       const onResize = () => draw(currentRef.current);
       window.addEventListener("resize", onResize);
       return () => {
         gsap.ticker.remove(tick);
         st.kill();
+        setScrollGate(null);
+        window.removeEventListener("scroll", onScroll);
         window.removeEventListener("resize", onResize);
       };
     },
@@ -588,7 +625,7 @@ export default function AboutScrollSection() {
 
       {/* Scroll hint */}
       {!reduce && (
-        <div ref={hintRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center gap-2.5">
+        <div ref={hintRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center gap-2.5 short:bottom-4">
           <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-white/85 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]">Keep scrolling</span>
           <span className="relative h-9 w-px overflow-hidden bg-white/25">
             <span className="absolute inset-x-0 top-0 h-1/3 bg-brand [animation:scroll-cue_2.2s_cubic-bezier(0.22,1,0.36,1)_infinite]" />
@@ -601,7 +638,7 @@ export default function AboutScrollSection() {
           layout, sized in vw so it holds its proportions at any width: bracket
           box from 3.75vw to ~32vw, vertically centred. */}
       <div ref={textRef} className="absolute inset-0 flex items-end md:items-center">
-        <div className="w-full px-4 pb-10 short:pb-5 md:w-auto md:px-0 md:pb-0 md:pl-[3.75vw]">
+        <div className="w-full px-4 pb-24 short:pb-[4.5rem] md:w-auto md:px-0 md:pb-0 md:pl-[3.75vw]">
           <div className="relative max-w-xl p-6 short:px-5 short:py-4 md:w-[max(28.5vw,23rem)] md:max-w-none md:px-[max(2vw,1.5rem)] md:py-[max(2.1vw,1.5rem)]">
             {/* Corner brackets */}
             {(["left-0 top-0 border-l border-t", "right-0 top-0 border-r border-t", "bottom-0 left-0 border-b border-l", "bottom-0 right-0 border-b border-r"] as const).map(

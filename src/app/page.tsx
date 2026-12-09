@@ -19,7 +19,7 @@ export default function Home() {
       <AboutScrollSection />
 
       {/* Work = featured project + work case studies */}
-      <div id="work" className="w-full scroll-mt-[88px]">
+      <div id="work" className="w-full">
         <SupportRagSection />
         <WorkShowcase />
       </div>
@@ -28,11 +28,11 @@ export default function Home() {
         <AboutSection />
       </section>
 
-      <section id="experience" aria-labelledby="experience-title" className="w-full scroll-mt-[88px]">
+      <section id="experience" aria-labelledby="experience-title" className="w-full">
         <ExperienceTimeline />
       </section>
 
-      <section id="contact" aria-label="Contact" className="w-full scroll-mt-[88px]">
+      <section id="contact" aria-label="Contact" className="w-full">
         <ContactSection />
       </section>
     </div>

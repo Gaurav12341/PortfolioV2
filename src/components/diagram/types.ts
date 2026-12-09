@@ -29,6 +29,23 @@ export type DiagramNode = {
   note?: string;
   /** Drawn faded + dashed (e.g. "internet" in the air-gapped variant). */
   muted?: boolean;
+  /** Tried and switched off: drawn like `muted`, with an OFF tag. */
+  off?: boolean;
+  /** "Break it": what goes wrong when this stage fails, and the fix. */
+  failure?: NodeFailure;
+};
+
+/**
+ * Click a node to break it (diagrams whose nodes have `failure`).
+ * `built`: SupportRAG already does the fix. `practice`: general best
+ * practice. `off`: a stage that was tried and switched off.
+ */
+export type NodeFailure = {
+  breaks: string;
+  /** Optional example of the bad output a user would see. */
+  sample?: string;
+  fix: string;
+  status: "built" | "practice" | "off";
 };
 
 export type EdgeStyle = "sync" | "async" | "dashed";
@@ -41,6 +58,8 @@ export type DiagramEdge = {
   /** Human approval gate on this hop (drawn as a badge at the midpoint). */
   gate?: boolean;
   muted?: boolean;
+  /** Draw this edge in one layout only (when the other has no clean route). */
+  only?: "desktop" | "mobile";
 };
 
 export type DiagramStep = {
