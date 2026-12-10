@@ -5,10 +5,12 @@ import { useEffect, useRef } from "react";
 /* ──────────────────────────────────────────────────────────────────────────
    SystemGraph: the hero's live "distributed system" background.
 
-   A 2D canvas of service nodes and edges. Accent "packets" travel along
-   routes (client → gateway → topic → consumer → db, retrieval → llm, …) as
-   if messages were flowing through a pipeline. Nodes drift a few px; on
-   desktop the cursor bends nearby edges and lights the nearest node.
+   A 2D canvas of my own systems: one request enters through the web app and
+   gateway, then a router splits it into two of them (clinical alerts, the
+   RAG assistant). Requests (red dots) travel out from the client; each one
+   that arrives comes back as a response (hollow ring) the same way.
+   Nodes drift a few px; on desktop the cursor bends nearby edges, lights the
+   nearest node, and hovering a node shows a short card about it.
 
    Performance rules (PHASES.md §0):
    - drawn at devicePixelRatio (capped at 2)
@@ -18,113 +20,144 @@ import { useEffect, useRef } from "react";
    - colours come from the CSS theme tokens and update on theme change
    ────────────────────────────────────────────────────────────────────────── */
 
-type NodeDef = { id: string; x: number; y: number; label?: string };
+/**
+ * `branch: "ai"` marks the RAG side of the fork. `note` is the hover card
+ * (desktop); `caption` is a small lane title drawn under the node.
+ */
+type NodeDef = {
+  id: string;
+  x: number;
+  y: number;
+  label?: string;
+  note?: string;
+  branch?: "ai";
+  fork?: boolean;
+  caption?: string;
+  /** A client: requests leave from here and their responses come back to it. */
+  start?: boolean;
+};
 type RouteDef = { path: string[]; weight: number };
-type Layout = { nodes: NodeDef[]; edges: [string, string][]; routes: RouteDef[] };
+/** Small mono text on an edge (the fork's two branches, protocols). */
+type EdgeLabel = { from: string; to: string; text: string; dx: number; dy: number; align: CanvasTextAlign; accent?: boolean };
+type Layout = {
+  nodes: NodeDef[];
+  edges: [string, string][];
+  routes: RouteDef[];
+  dashed?: string[];
+  labels?: EdgeLabel[];
+  /** Optional curvature per edge ("a>b"); links are straight otherwise. */
+  bends?: Record<string, number>;
+};
 
-/** Desktop: 20 nodes in loose clusters, weighted to the right of the text. */
+/**
+ * Desktop: a loose web of my own systems (scattered nodes, straight links,
+ * ambient dots). A request comes in across the top (web app → gateway →
+ * auth) and the router splits it: events go down the right edge through the
+ * clinical-alert pipeline; questions go into the RAG assistant, which winds
+ * back along the bottom. Every node and link sits above, right of, or below
+ * the hero text, chips and buttons.
+ */
 const DESKTOP: Layout = {
   nodes: [
-    // ingress
-    { id: "client", x: 0.52, y: 0.11, label: "client" },
-    { id: "gw", x: 0.63, y: 0.2, label: "api-gw" }, // nudged above the nameplate
-    { id: "auth", x: 0.76, y: 0.12, label: "auth" },
-    // event pipeline
-    { id: "producer", x: 0.67, y: 0.47, label: "producer" },
-    { id: "topic", x: 0.86, y: 0.37, label: "orders.topic" }, // nudged right of the nameplate
-    { id: "consumer", x: 0.92, y: 0.53, label: "consumer-grp" },
-    { id: "dlq", x: 0.95, y: 0.22, label: "dlq" },
-    { id: "pg", x: 0.86, y: 0.74, label: "postgres" },
-    { id: "redis", x: 0.74, y: 0.62, label: "redis" },
-    // retrieval / AI
-    { id: "retriever", x: 0.57, y: 0.66, label: "retriever" },
-    { id: "qdrant", x: 0.66, y: 0.88, label: "qdrant" },
-    { id: "bm25", x: 0.49, y: 0.9, label: "bm25" },
-    { id: "llm", x: 0.79, y: 0.9, label: "llm" },
-    { id: "embed", x: 0.42, y: 0.74 },
+    // the request
+    { id: "web", x: 0.3, y: 0.08, label: "client · react", start: true, note: "React / Redux / TypeScript web app. Every request starts here, and every response comes back here." },
+    { id: "gw", x: 0.47, y: 0.15, label: "api-gateway · .net 8", note: "One of the 4 core services I built and own. Routes every request." },
+    { id: "redis", x: 0.56, y: 0.03, label: "redis cache", note: "Caching behind .NET REST and GraphQL: a 50K-record dashboard went from 20s to under 3s." },
+    { id: "auth", x: 0.66, y: 0.17, label: "auth · keycloak sso", note: "Keycloak SSO, rebuilt as an automated .NET workflow. Shipped with zero known release defects." },
+    { id: "prom", x: 0.79, y: 0.05, label: "prometheus", note: "Brought 5+ microservices under Prometheus monitoring, and handled their incidents." },
+    { id: "router", x: 0.88, y: 0.2, label: "router", fork: true, note: "Where this map splits into two of my systems: events go to clinical alerts, questions go to the RAG assistant." },
+    // clinical alerts
+    { id: "kafka", x: 0.965, y: 0.31, label: "kafka", note: "The platform's 15+ services talk over Kafka topics." },
+    { id: "rules", x: 0.925, y: 0.42, label: "rules-engine", note: "One of my services. Decides what alert each event means." },
+    { id: "notifier", x: 0.965, y: 0.53, label: "notifier", note: "Clinical Notifications, one of my services. Retries and queue diagnostics: ~40% fewer failed or stuck deliveries." },
+    { id: "signalr", x: 0.925, y: 0.64, label: "signalr", note: "Real-time push to connected clients, within 3 seconds worst case." },
+    { id: "alert", x: 0.945, y: 0.76, label: "alert · web + mobile", caption: "clinical alerts", note: "Lands on web and mobile. Zero-downtime updates keep it live during releases." },
+    // RAG assistant
+    { id: "rag", x: 0.8, y: 0.48, label: "rag-api · fastapi", branch: "ai", note: "Production RAG used by ~150 field engineers, under 5 s end to end." },
+    { id: "search", x: 0.67, y: 0.6, label: "hybrid search", branch: "ai", note: "Vector + keyword search, merged. In SupportRAG: Qdrant + BM25 with an access filter, ~82 ms." },
+    { id: "writer", x: 0.77, y: 0.72, label: "writer · llm", branch: "ai", note: "The LLM drafts the answer with a citation for every point." },
+    { id: "ollama", x: 0.85, y: 0.89, label: "ollama · on-prem", branch: "ai", note: "The air-gapped variant: local 7B–32B models on hospital hardware, no internet needed." },
+    { id: "claim", x: 0.71, y: 0.9, label: "claim-check", branch: "ai", note: "Every claim is checked against its source passage before it's shown." },
+    { id: "guard", x: 0.55, y: 0.87, label: "guardrails", branch: "ai", note: "Secrets masked and destructive commands flagged before anything reaches the user." },
+    { id: "answer", x: 0.37, y: 0.94, label: "cited answer", branch: "ai", caption: "rag assistant", note: "An answer with its sources, or “No documented fix found.”" },
     // ambient (sits behind the text, mostly masked)
-    { id: "a1", x: 0.06, y: 0.2 },
-    { id: "a2", x: 0.2, y: 0.1 },
-    { id: "metrics", x: 0.35, y: 0.08, label: "metrics" },
-    { id: "a3", x: 0.1, y: 0.86 },
-    { id: "a4", x: 0.27, y: 0.93 },
-    { id: "a5", x: 0.98, y: 0.92 },
+    { id: "a2", x: 0.14, y: 0.05 },
+    { id: "a4", x: 0.2, y: 0.97 },
+    { id: "a5", x: 1, y: 0.71 },
   ],
   edges: [
-    ["client", "gw"],
-    ["gw", "auth"],
-    ["gw", "producer"],
-    ["producer", "topic"],
-    ["topic", "consumer"],
-    ["consumer", "pg"],
-    ["consumer", "dlq"],
-    ["topic", "dlq"],
+    ["web", "gw"],
     ["gw", "redis"],
-    ["redis", "pg"],
-    ["gw", "retriever"],
-    ["retriever", "qdrant"],
-    ["retriever", "bm25"],
-    ["retriever", "llm"],
-    ["qdrant", "llm"],
-    ["embed", "qdrant"],
-    ["embed", "retriever"],
-    ["a1", "a2"],
-    ["a2", "metrics"],
-    ["metrics", "client"],
-    ["a3", "a4"],
-    ["a4", "bm25"],
-    ["a3", "embed"],
-    ["llm", "a5"],
-    ["pg", "a5"],
+    ["prom", "auth"],
+    ["prom", "router"],
+    ["gw", "auth"],
+    ["auth", "router"],
+    ["router", "kafka"],
+    ["kafka", "rules"],
+    ["rules", "notifier"],
+    ["notifier", "signalr"],
+    ["signalr", "alert"],
+    ["router", "rag"],
+    ["rag", "search"],
+    ["rag", "writer"],
+    ["search", "writer"],
+    ["writer", "ollama"],
+    ["writer", "claim"],
+    ["claim", "guard"],
+    ["guard", "answer"],
+    // ambient
+    ["a2", "web"],
+    ["answer", "a4"],
+    ["alert", "a5"],
+  ],
+  dashed: ["writer>ollama"],
+  labels: [
+    { from: "router", to: "kafka", text: "events", dx: 10, dy: -8, align: "left", accent: true },
+    { from: "router", to: "rag", text: "questions", dx: -10, dy: 0, align: "right", accent: true },
+    { from: "rules", to: "notifier", text: "grpc", dx: 10, dy: 6, align: "left" },
+    { from: "writer", to: "ollama", text: "air-gapped", dx: 10, dy: -8, align: "left" },
   ],
   routes: [
-    { path: ["client", "gw", "producer", "topic", "consumer", "pg"], weight: 5 },
-    { path: ["client", "gw", "redis", "pg"], weight: 3 },
-    { path: ["client", "gw", "retriever", "qdrant", "llm"], weight: 4 },
-    { path: ["client", "gw", "retriever", "llm"], weight: 2 },
-    { path: ["retriever", "bm25"], weight: 1 },
-    { path: ["topic", "consumer", "dlq"], weight: 1 },
-    { path: ["client", "gw", "auth"], weight: 2 },
-    { path: ["embed", "qdrant"], weight: 1 },
-    { path: ["a1", "a2", "metrics", "client"], weight: 1 },
+    { path: ["web", "gw", "auth", "router", "kafka", "rules", "notifier", "signalr", "alert"], weight: 4 },
+    { path: ["web", "gw", "auth", "router", "rag", "search", "writer", "claim", "guard", "answer"], weight: 4 },
+    { path: ["web", "gw", "redis"], weight: 2 },
+    { path: ["web", "gw", "auth", "router", "rag", "writer", "ollama"], weight: 1 },
   ],
 };
 
 /**
- * Mobile: two straight, readable pipelines instead of a ring of lines round
- * the edges. Top band (under the nav): the backend path, left → right.
- * Bottom band (under the proof chips): the RAG path. The text column in the
- * middle stays clear. y is relative to the padded box (see build()).
+ * Mobile: the two systems as two straight rows, so the text column in the
+ * middle stays clear. Top band (under the nav): clinical alerts. Bottom band
+ * (under the proof chips): the RAG assistant. y is relative to the padded
+ * box (see build()).
  */
 const MOBILE: Layout = {
   nodes: [
-    // backend: api-gw → kafka → worker → postgres
-    { id: "gw", x: 0.08, y: 0, label: "api-gw" },
-    { id: "topic", x: 0.37, y: 0, label: "kafka" },
-    { id: "consumer", x: 0.65, y: 0, label: "worker" },
-    { id: "pg", x: 0.93, y: 0, label: "postgres" },
-    // AI: query → retriever → qdrant → llm
-    { id: "query", x: 0.07, y: 1, label: "query" },
-    { id: "retriever", x: 0.37, y: 1, label: "retriever" },
-    { id: "qdrant", x: 0.66, y: 1, label: "qdrant" },
-    { id: "llm", x: 0.93, y: 1, label: "llm" },
+    { id: "gw", x: 0.08, y: 0, label: "api-gw", start: true },
+    { id: "kafka", x: 0.35, y: 0, label: "kafka" },
+    { id: "rules", x: 0.64, y: 0, label: "rules" },
+    { id: "alert", x: 0.92, y: 0, label: "alert", caption: "clinical alerts" },
+    { id: "q", x: 0.08, y: 1, label: "question", branch: "ai", start: true },
+    { id: "search", x: 0.37, y: 1, label: "search", branch: "ai" },
+    { id: "writer", x: 0.65, y: 1, label: "llm", branch: "ai" },
+    { id: "answer", x: 0.92, y: 1, label: "answer", branch: "ai", caption: "rag assistant" },
   ],
   edges: [
-    ["gw", "topic"],
-    ["topic", "consumer"],
-    ["consumer", "pg"],
-    ["query", "retriever"],
-    ["retriever", "qdrant"],
-    ["qdrant", "llm"],
+    ["gw", "kafka"],
+    ["kafka", "rules"],
+    ["rules", "alert"],
+    ["q", "search"],
+    ["search", "writer"],
+    ["writer", "answer"],
   ],
   routes: [
-    { path: ["gw", "topic", "consumer", "pg"], weight: 3 },
-    { path: ["query", "retriever", "qdrant", "llm"], weight: 3 },
+    { path: ["gw", "kafka", "rules", "alert"], weight: 3 },
+    { path: ["q", "search", "writer", "answer"], weight: 3 },
   ],
 };
 
 const MOBILE_BREAKPOINT = 768;
-const MAX_PACKETS = 10;
+const MAX_PACKETS = 14;
 
 type RNode = NodeDef & {
   bx: number; // base position (px)
@@ -138,8 +171,10 @@ type RNode = NodeDef & {
   pulse: number; // 0..1, flashes when a packet arrives
   w: number; // pill width (labelled nodes)
 };
-type REdge = { a: RNode; b: RNode; cx: number; cy: number; heat: number };
-type Packet = { route: RNode[]; seg: number; t: number; speed: number; delay: number };
+type REdge = { a: RNode; b: RNode; cx: number; cy: number; heat: number; bend: number };
+
+/** `res`: a response, travelling the request's route backwards to the client. */
+type Packet = { route: RNode[]; seg: number; t: number; speed: number; delay: number; res?: boolean };
 
 export default function SystemGraph({ className }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -165,12 +200,14 @@ export default function SystemGraph({ className }: { className?: string }) {
 
     const colors = { text: "#141216", accent: "#e11d48", bg: "#f3e9e6" };
     let mono = "ui-monospace, monospace";
+    let sans = "system-ui, sans-serif";
     const readTheme = () => {
       const cs = getComputedStyle(document.documentElement);
       colors.text = cs.getPropertyValue("--text").trim() || colors.text;
       colors.accent = cs.getPropertyValue("--accent").trim() || colors.accent;
       colors.bg = cs.getPropertyValue("--bg").trim() || colors.bg;
       mono = cs.getPropertyValue("--font-brand-mono").trim() || mono;
+      sans = getComputedStyle(document.body).fontFamily || sans;
     };
 
     const pointer = { x: 0, y: 0, active: false };
@@ -216,25 +253,78 @@ export default function SystemGraph({ className }: { className?: string }) {
           w: n.label ? ctx.measureText(n.label).width + 16 : 0,
         };
       });
+      if (!mobile) keepOffText(rect);
       byId = new Map(nodes.map((n) => [n.id, n]));
-      edges = layout.edges.map(([a, b]) => ({
+      edges = layout.edges.filter(([a, b]) => byId.has(a) && byId.has(b)).map(([a, b]) => ({
         a: byId.get(a)!,
         b: byId.get(b)!,
         cx: 0,
         cy: 0,
         heat: 0,
+        bend: layout.bends?.[`${a}>${b}`] ?? 0,
       }));
       edgeByKey = new Map(edges.map((e) => [`${e.a.id}>${e.b.id}`, e]));
 
       // Weighted bag of routes to sample from.
       routeBag = [];
       layout.routes.forEach((r) => {
-        const path = r.path.map((id) => byId.get(id)!).filter(Boolean);
+        const path = visiblePrefix(r.path);
+        if (path.length < 2) return;
         for (let i = 0; i < r.weight; i++) routeBag.push(path);
       });
 
       if (layoutChanged) packets = [];
-      else packets.forEach((p) => (p.route = p.route.map((n) => byId.get(n.id)!)));
+      else
+        packets = packets
+          .map((p) => ({ ...p, route: visiblePrefix(p.route.map((n) => n.id)) }))
+          .filter((p) => p.seg < p.route.length - 1);
+    };
+
+    /** A route up to its first node that keepOffText() dropped. */
+    const visiblePrefix = (ids: string[]) => {
+      const out: RNode[] = [];
+      for (const id of ids) {
+        const n = byId.get(id);
+        if (!n) break;
+        out.push(n);
+      }
+      return out;
+    };
+
+    /**
+     * The fractions above suit a typical laptop, but the hero text sits
+     * differently on short or very wide screens. Measure the real text,
+     * buttons and chips, and move any pill that would land on them just
+     * below (or above) them; if there's no room, leave that node out.
+     */
+    const keepOffText = (canvasRect: DOMRect) => {
+      const content = canvas.parentElement?.querySelector(".container-page");
+      if (!content) return;
+      const boxes: { l: number; t: number; r: number; b: number }[] = [];
+      content.querySelectorAll("*").forEach((el) => {
+        if (el.children.length > 0 && el.tagName !== "A" && el.tagName !== "BUTTON" && el.tagName !== "LI") return;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        const m = 14; // chip / button padding + drift
+        boxes.push({ l: r.left - canvasRect.left - m, t: r.top - canvasRect.top - m, r: r.right - canvasRect.left + m, b: r.bottom - canvasRect.top + m });
+      });
+      const hits = (n: RNode, y: number) =>
+        boxes.find((b) => n.bx + n.w / 2 > b.l && n.bx - n.w / 2 < b.r && y + 10 > b.t && y - 10 < b.b);
+      nodes = nodes.filter((n) => {
+        if (!n.label) return true; // ambient dots may sit behind the text (it's masked there)
+        let hit = hits(n, n.by);
+        if (!hit) return true;
+        // try just below, then just above, whatever it hit
+        for (const y of [hit.b + 12, hit.t - 12]) {
+          if (y < 70 || y > h - 14) continue;
+          hit = hits(n, y);
+          if (!hit) {
+            n.by = n.y0 = y;
+            return true;
+          }
+        }
+        return false;
+      });
     };
 
     const edgeFor = (a: RNode, b: RNode): { e: REdge; reversed: boolean } | null => {
@@ -257,6 +347,11 @@ export default function SystemGraph({ className }: { className?: string }) {
       });
     };
 
+    let tip: RNode | null = null;
+    /** Last hovered node, kept while the card fades out. */
+    let tipNode: RNode | null = null;
+    let tipAlpha = 0;
+
     let spawnTimer = 0;
     let burstTimer = 3;
 
@@ -276,6 +371,15 @@ export default function SystemGraph({ className }: { className?: string }) {
           }
         }
       }
+      // Hover card: the pill under the pointer (a little forgiving)
+      tip = null;
+      if (pointer.active && !mobile) {
+        for (const n of nodes) {
+          if (n.note && Math.abs(pointer.x - n.x0) <= n.w / 2 + 8 && Math.abs(pointer.y - n.y0) <= 18) tip = n;
+        }
+      }
+      if (tip) tipNode = tip;
+      tipAlpha += ((tip ? 1 : 0) - tipAlpha) * Math.min(1, dt * 12);
       for (const n of nodes) {
         const target = n === nearest ? 1 : 0;
         n.hover += (target - n.hover) * Math.min(1, dt * 10);
@@ -285,8 +389,9 @@ export default function SystemGraph({ className }: { className?: string }) {
       // Edge control points: bend gently toward a nearby cursor
       const R = 170;
       for (const e of edges) {
-        const mx = (e.a.x0 + e.b.x0) / 2;
-        const my = (e.a.y0 + e.b.y0) / 2;
+        // control point: the midpoint pushed sideways by the edge's bend
+        const mx = (e.a.x0 + e.b.x0) / 2 - (e.b.y0 - e.a.y0) * e.bend;
+        const my = (e.a.y0 + e.b.y0) / 2 + (e.b.x0 - e.a.x0) * e.bend;
         e.cx = mx;
         e.cy = my;
         if (pointer.active) {
@@ -320,12 +425,17 @@ export default function SystemGraph({ className }: { className?: string }) {
           p.t = 0;
         }
       }
+      const done = packets.filter((p) => p.seg >= p.route.length - 1);
       packets = packets.filter((p) => p.seg < p.route.length - 1);
+      for (const p of done) {
+        if (p.res || !p.route[0].start) continue;
+        packets.push({ route: [...p.route].reverse(), seg: 0, t: 0, speed: p.speed * 1.1, delay: 0.25, res: true });
+      }
 
       // Spawning: steady trickle + occasional bursts
       spawnTimer -= dt;
       burstTimer -= dt;
-      const target = mobile ? 5 : 8;
+      const target = mobile ? 6 : 10;
       if (spawnTimer <= 0 && packets.length < target) {
         spawn();
         spawnTimer = 0.35 + Math.random() * 0.45;
@@ -365,29 +475,37 @@ export default function SystemGraph({ className }: { className?: string }) {
 
       // Edges
       ctx.strokeStyle = colors.text;
+      const dashed = new Set(layout.dashed ?? []);
       for (const e of edges) {
         ctx.globalAlpha = 0.18 + e.heat * 0.09;
+        ctx.setLineDash(dashed.has(`${e.a.id}>${e.b.id}`) ? [4, 5] : []);
         ctx.beginPath();
         ctx.moveTo(e.a.x0, e.a.y0);
         ctx.quadraticCurveTo(e.cx, e.cy, e.b.x0, e.b.y0);
         ctx.stroke();
       }
+      ctx.setLineDash([]);
+
+      // Edge labels: the fork's two branches and a couple of protocols
+      ctx.font = `500 9.5px ${mono}`;
+      ctx.textBaseline = "middle";
+      for (const l of layout.labels ?? []) {
+        const e = edgeByKey.get(`${l.from}>${l.to}`);
+        if (!e) continue;
+        const { x, y } = quad(e, 0.5, false);
+        ctx.textAlign = l.align;
+        ctx.fillStyle = l.accent ? colors.accent : colors.text;
+        ctx.globalAlpha = l.accent ? 0.85 : 0.45;
+        ctx.fillText(l.text, x + l.dx, y + l.dy);
+      }
 
       // Packets (under the nodes so they slide in/out of them)
-      ctx.fillStyle = colors.accent;
       for (const p of packets) {
         if (p.delay > 0) continue;
         const link = edgeFor(p.route[p.seg], p.route[p.seg + 1]);
         if (!link) continue;
         const { x, y } = quad(link.e, p.t, link.reversed);
-        ctx.globalAlpha = 0.16;
-        ctx.beginPath();
-        ctx.arc(x, y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.9;
-        ctx.beginPath();
-        ctx.arc(x, y, 2.25, 0, Math.PI * 2);
-        ctx.fill();
+        drawPacket(x, y, !!p.res);
       }
 
       // Nodes
@@ -404,9 +522,13 @@ export default function SystemGraph({ className }: { className?: string }) {
           ctx.globalAlpha = 0.92;
           ctx.fillStyle = colors.bg;
           ctx.fill();
-          ctx.globalAlpha = 0.3 + glow * 0.5;
-          ctx.strokeStyle = glow > 0.05 ? colors.accent : colors.text;
+          // the router (dashed) and the client (solid) carry a red outline
+          const marked = n.fork || n.start;
+          ctx.globalAlpha = marked ? 0.75 + glow * 0.25 : 0.3 + glow * 0.5;
+          ctx.strokeStyle = glow > 0.05 || marked ? colors.accent : colors.text;
+          if (n.fork) ctx.setLineDash([3, 3]);
           ctx.stroke();
+          ctx.setLineDash([]);
           ctx.globalAlpha = 0.56 + n.hover * 0.4;
           ctx.fillStyle = colors.text;
           ctx.fillText(n.label, n.x0, n.y0 + 0.5);
@@ -418,7 +540,114 @@ export default function SystemGraph({ className }: { className?: string }) {
           ctx.fill();
         }
       }
+      // Lane captions under the last node of each system
+      ctx.font = `600 9px ${mono}`;
+      ctx.fillStyle = colors.accent;
+      ctx.globalAlpha = 0.9;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "1.5px";
+      for (const n of nodes) {
+        if (!n.caption) continue;
+        const text = n.caption.toUpperCase();
+        const tw = ctx.measureText(text).width;
+        // keep it on the canvas: right-align at the screen edge, above a bottom row
+        const right = n.x0 + tw / 2 > w - 6;
+        ctx.textAlign = right ? "right" : "center";
+        ctx.fillText(text, right ? Math.min(n.x0 + n.w / 2, w - 6) : n.x0, n.y0 > h - 60 ? n.y0 - 20 : n.y0 + 22);
+      }
+      ctx.textAlign = "center";
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+
+      if (!mobile) drawLegend();
+      if (tipNode && tipAlpha > 0.02) drawTip(tipNode, tipAlpha);
       ctx.globalAlpha = 1;
+    };
+
+    /** Request: a filled red dot. Response: a hollow ring in the text colour. */
+    const drawPacket = (x: number, y: number, res: boolean) => {
+      const c = res ? colors.text : colors.accent;
+      ctx.fillStyle = c;
+      ctx.strokeStyle = c;
+      ctx.globalAlpha = res ? 0.08 : 0.16;
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      if (res) {
+        ctx.lineWidth = 1.4;
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else {
+        ctx.arc(x, y, 2.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    /** Key, top right: what the two packet kinds mean. */
+    const drawLegend = () => {
+      const y = 104;
+      let x = w - 56;
+      ctx.font = `500 9.5px ${mono}`;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "right";
+      for (const [text, res] of [["response", true], ["request", false]] as const) {
+        ctx.fillStyle = colors.text;
+        ctx.globalAlpha = 0.5;
+        ctx.fillText(text, x, y);
+        x -= ctx.measureText(text).width + 10;
+        drawPacket(x, y, res);
+        x -= 22;
+      }
+      ctx.textAlign = "center";
+    };
+
+    /** Hover card: label + one short line from the real work, below the pill (above near the bottom). */
+    const drawTip = (n: RNode, alpha: number) => {
+      const pad = 10;
+      const maxText = 230;
+      ctx.font = `400 12px ${sans}`;
+      const words = (n.note ?? "").split(" ");
+      const lines: string[] = [];
+      let line = "";
+      for (const word of words) {
+        const next = line ? `${line} ${word}` : word;
+        if (ctx.measureText(next).width > maxText && line) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+      const bodyW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      ctx.font = `600 10px ${mono}`;
+      const titleW = ctx.measureText(n.label ?? "").width;
+      const bw = Math.max(bodyW, titleW) + pad * 2;
+      const bh = pad * 2 + 14 + lines.length * 16;
+      let by = n.y0 + 18;
+      if (by + bh > h - 6) by = n.y0 - 18 - bh;
+      const bx = Math.min(Math.max(6, n.x0 - bw / 2), w - bw - 6);
+      const rise = (1 - alpha) * 4;
+
+      roundRect(bx, by + rise, bw, bh, 10);
+      ctx.globalAlpha = 0.96 * alpha;
+      ctx.fillStyle = colors.bg;
+      ctx.fill();
+      ctx.globalAlpha = 0.45 * alpha;
+      ctx.strokeStyle = colors.accent;
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = colors.accent;
+      ctx.font = `600 10px ${mono}`;
+      ctx.fillText(n.label ?? "", bx + pad, by + rise + pad + 9);
+      ctx.fillStyle = colors.text;
+      ctx.globalAlpha = 0.85 * alpha;
+      ctx.font = `400 12px ${sans}`;
+      lines.forEach((l, i) => ctx.fillText(l, bx + pad, by + rise + pad + 28 + i * 16));
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
     };
 
     /** Reduced motion: one representative frame with a few packets in flight. */
@@ -427,8 +656,10 @@ export default function SystemGraph({ className }: { className?: string }) {
       packets = [];
       const picks = layout.routes.slice(0, mobile ? 2 : 4);
       picks.forEach((r, i) => {
-        const route = r.path.map((id) => byId.get(id)!);
+        const route = visiblePrefix(r.path);
+        if (route.length < 2) return;
         packets.push({ route, seg: Math.min(i, route.length - 2), t: 0.45, speed: 0, delay: 0 });
+        if (i < 2) packets.push({ route: [...route].reverse(), seg: Math.min(i + 2, route.length - 2), t: 0.6, speed: 0, delay: 0, res: true });
       });
       draw();
     };
@@ -500,6 +731,14 @@ export default function SystemGraph({ className }: { className?: string }) {
       if (reduce) drawStatic();
     });
 
+    // The hero text rises in on load; measure it again once it has settled.
+    const settle = [1800, 4500].map((ms) =>
+      window.setTimeout(() => {
+        build();
+        if (reduce) drawStatic();
+      }, ms),
+    );
+
     const onPointer = (e: PointerEvent) => {
       if (!finePointer || mobile || reduce) return;
       const r = canvas.getBoundingClientRect();
@@ -513,6 +752,7 @@ export default function SystemGraph({ className }: { className?: string }) {
 
     return () => {
       stop();
+      settle.forEach(clearTimeout);
       ro.disconnect();
       io.disconnect();
       mo.disconnect();

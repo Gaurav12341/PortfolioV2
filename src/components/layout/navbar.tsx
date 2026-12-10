@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -12,6 +12,8 @@ import { CONTACT_EMAIL, RESUME_PATH, SOCIAL_LINKS } from "@/lib/constants";
 import { trackResumeDownload } from "@/lib/analytics";
 import { DURATION, EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { onNavVisibility } from "@/lib/nav-visibility";
+import { dissolveNav, showNav, slideNavOut } from "./nav-dissolve";
 
 const NAV_LINKS = [
   { id: "work", label: "Work" },
@@ -80,6 +82,25 @@ const Navbar: React.FC = () => {
   const active = useActiveSection(pathname);
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
+  const navRef = useRef<HTMLElement>(null);
+
+  // A section can clear the stage (the scroll sequence, once the hand sign starts).
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    let hidden = false;
+    const off = onNavVisibility(({ hidden: next, mode }) => {
+      if (next === hidden) return;
+      hidden = next;
+      if (!next) showNav(nav, !!reduce);
+      else if (mode === "dissolve" && !reduce) dissolveNav(nav);
+      else slideNavOut(nav, !!reduce);
+    });
+    return () => {
+      off();
+      if (hidden) showNav(nav, true);
+    };
+  }, [reduce]);
 
   // Pause smooth scrolling while the mobile sheet is open.
   useEffect(() => {
@@ -106,6 +127,7 @@ const Navbar: React.FC = () => {
   return (
     <header className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4">
       <nav
+        ref={navRef}
         aria-label="Primary"
         className="pointer-events-auto flex w-full max-w-3xl items-center justify-between gap-2 rounded-full border border-line bg-surface-solid/85 py-1.5 pl-3 pr-1.5 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.25)] backdrop-blur-xl"
       >

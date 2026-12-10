@@ -56,6 +56,19 @@ export const sequence = {
    */
   handFocalY: 0.85,
 
+  /**
+   * Vertical crop anchor for the portrait (and the last pan frames, so the
+   * handoff matches) on screens wider than 16:9. The art has almost no room
+   * above the head, so it keeps the top rather than cropping evenly.
+   */
+  portraitFocalY: 0.1,
+  /**
+   * Desktop: nudge the portrait this many px right of centre (eased in over
+   * the pan so the hand-sign frames don't move). Clamped to the image's spare
+   * width, so it never opens a gap at the left edge.
+   */
+  portraitShiftPx: 64,
+
   /** First frame of the pan into the portrait. */
   panStart: 28,
 
@@ -95,6 +108,8 @@ export const sequence = {
    */
   effects: {
     seal: { frame: 7, at: { x: 0.47, y: 0.55 }, atWide: { x: 0.475, y: 0.488 } },
+    /** Frame where the fingers start to rise: the navbar turns to ash and clears the stage. */
+    navOut: { frame: 6 },
     speedLines: { from: 20, peak: 25, holdTo: 30, to: 38, count: 38 },
   },
 
@@ -117,5 +132,5 @@ export const sequence = {
 
   /** Parallax strength on the portrait (px) and its slow push-in. */
   parallaxPx: 12,
-  zoom: 1.04,
+  zoom: 1.08,
 } as const;
