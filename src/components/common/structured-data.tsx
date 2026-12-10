@@ -14,7 +14,7 @@ export default function StructuredData() {
     image: `${BASE_URL}/images/portrait-anime.webp`,
     jobTitle: "Software Engineer",
     description:
-      "Backend & AI Engineer building distributed systems and RAG pipelines that hold up under load.",
+      "Backend & AI Engineer building distributed systems and RAG pipelines that stay up under real load, in .NET, Node.js, Kafka, Kubernetes and Python.",
     worksFor: { "@type": "Organization", name: "Honeywell" },
     alumniOf: { "@type": "CollegeOrUniversity", name: "SRM Institute of Science and Technology" },
     address: { "@type": "PostalAddress", addressLocality: "Bengaluru", addressCountry: "IN" },
@@ -23,6 +23,7 @@ export default function StructuredData() {
       "Backend engineering",
       "Distributed systems",
       ".NET",
+      "Node.js",
       "Kafka",
       "Kubernetes",
       "PostgreSQL",

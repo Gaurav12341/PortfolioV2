@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Gaurav Raj · Backend & AI Engineer",
     short_name: "Gaurav Raj",
-    description: "Backend & AI Engineer. Distributed systems and RAG pipelines that hold up under load.",
+    description: "Backend & AI Engineer. Distributed systems and RAG pipelines that stay up under real load.",
     start_url: "/",
     display: "standalone",
     background_color: "#0b0a0d",

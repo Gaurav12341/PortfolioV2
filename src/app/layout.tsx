@@ -22,7 +22,7 @@ export const viewport: Viewport = {
 /** PHASES.md Phase 8. "·" instead of an em-dash: none in visible copy. */
 const TITLE = "Gaurav Raj · Backend & AI Engineer";
 const DESCRIPTION =
-  "Backend & AI Engineer at Honeywell, Bengaluru. I build distributed systems and RAG pipelines that hold up under load: .NET, Kafka, Kubernetes, PostgreSQL.";
+  "Backend & AI Engineer at Honeywell, Bengaluru. I build distributed systems and RAG pipelines that stay up under real load: .NET, Node.js, Kafka, Kubernetes, Python.";
 
 /**
  * Share images come from app/opengraph-image.tsx and app/twitter-image.tsx

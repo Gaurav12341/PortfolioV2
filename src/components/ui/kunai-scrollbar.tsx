@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getLenis } from "@/lib/scroll";
+import { getLenis, markProgrammaticScroll } from "@/lib/scroll";
 
 /** Thumb box (px). The kunai is drawn in a 16×64 viewBox, scaled up 1.125×. */
 const THUMB_W = 18;
@@ -94,6 +94,7 @@ export default function KunaiScrollbar() {
       const p = t ? Math.min(1, Math.max(0, topPx / t)) : 0;
       const y = p * maxScroll();
       const lenis = getLenis();
+      markProgrammaticScroll(1200);
       if (lenis) lenis.scrollTo(y, { immediate, duration: immediate ? undefined : 0.9 });
       else window.scrollTo({ top: y, behavior: immediate ? "auto" : "smooth" });
     };

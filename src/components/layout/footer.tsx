@@ -64,7 +64,7 @@ export default function Footer() {
         <div className="flex flex-col items-start justify-between gap-12 md:flex-row md:items-end">
           <SplitText
             as="h2"
-            text="Let's build something reliable."
+            text="Need a backend that stays up? Say hi."
             className="max-w-[14ch] text-[clamp(3rem,1.6rem+6vw,7rem)] font-semibold leading-[0.95] tracking-[-0.035em]"
           />
           <Magnetic
@@ -84,7 +84,7 @@ export default function Footer() {
             </Link>
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
               Backend &amp; AI Engineer at Honeywell, Bengaluru.
-              Distributed systems and RAG pipelines that hold up under load.
+              Distributed systems and agentic pipelines that hold up under load.
             </p>
           </Reveal>
 

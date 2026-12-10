@@ -7,7 +7,7 @@ export const hero = {
   name: "Gaurav Raj",
   title: "Backend & AI Engineer",
   summary:
-    "I build distributed systems and RAG pipelines that hold up under load — .NET, Kafka, Kubernetes, Python.",
+    "I build distributed systems and RAG pipelines that stay up under real load, mostly in .NET, Node.js, Kafka, Kubernetes and Python.",
   ctas: {
     primary: { label: "View work", href: "#work" },
     secondary: { label: "Download résumé" },

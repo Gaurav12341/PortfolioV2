@@ -9,7 +9,7 @@ export const aboutIntro = {
   kicker: "About Me",
   /** Rendered as: before + <em>emphasis</em> + after. */
   headline: { before: "I'd rather let the", emphasis: "work", after: "do the talking." },
-  line: "~2 years building backend systems and cloud platforms at Honeywell, plus hands-on experience shipping production AI/RAG systems on top of them. Built on one simple rule: ship something measurable, and defend it.",
+  line: "2.5+ years building backend systems and cloud platforms at Honeywell, after a 6-month internship there, plus production AI/RAG systems on top of them. Built on one simple rule: ship something measurable, and defend it.",
   disciplines: ["Backend", "Distributed Systems", "Cloud", "AI"],
   status: "Open to Opportunities",
 } as const;
@@ -17,11 +17,10 @@ export const aboutIntro = {
 export const about = {
   headline: "Backend engineer who measures before he optimizes.",
 
-  /** Three short paragraphs, under 120 words in total. */
+  /** Short paragraphs, under 120 words in total. */
   story: [
-    "I'm a backend engineer at Honeywell, about two years in. Most days that means .NET microservices, Kafka, Kubernetes, PostgreSQL and Redis, deployed across 50+ healthcare networks, many of them on-prem.",
-    "Lately I build applied AI on that base: a RAG assistant that ~150 field engineers use in production, an agent pipeline that takes a brief to tested code, and the evals that tell me whether any of it is right.",
-    "How I work: measure first, fix what the numbers point at, then verify it stays fixed.",
+    "I'm a backend engineer at Honeywell, 2.5+ years in after a 6-month internship there. Most days that means .NET microservices, Kafka, Kubernetes, PostgreSQL and Redis, deployed across 50+ healthcare networks, many of them on-prem.",
+    "Lately I build AI tools on top of that: a RAG assistant that ~150 field engineers use in production, an agent pipeline that takes a brief to tested code, and the evals that tell me whether any of it is right.",
   ],
 
   /**
@@ -41,7 +40,7 @@ export const about = {
 
   /** CountUp animates the first number in `value`. */
   stats: [
-    { value: "2+", unit: "yrs", label: "building backend systems" },
+    { value: "2.5+", unit: "yrs", label: "building backend systems" },
     { value: "150", label: "field engineers on my production RAG" },
     { from: "20s", value: "<3s", label: "dashboard queries, 50K records" },
     { value: "~$6K", label: "saved by the agentic PDLC pipeline in one release" },
@@ -93,7 +92,7 @@ export const about = {
   principles: [
     { title: "Measure first", body: "Profile before changing anything. The fix goes where the numbers point." },
     { title: "Design for failure", body: "Retries, resumable steps and a recovery path, because on-prem networks drop mid-deploy." },
-    { title: "Ship small, verify always", body: "Small changes, a human gate where it matters, and a test that proves the fix held." },
+    { title: "Small changes, checked", body: "Small changes, a human gate where it matters, and a test that proves the fix held." },
   ],
 
   recognition: [
@@ -176,7 +175,7 @@ export const timeline: Role[] = [
     when: "Feb - May 2023",
     org: "Corizo",
     role: "Web Development Intern",
-    body: "Built a real-time full-stack app with Node.js, MongoDB and REST APIs, with a responsive UI and a Git-based delivery workflow.",
+    body: "Built a real-time full-stack app in Node.js and MongoDB with a REST API.",
     groups: [],
     stack: [],
   },

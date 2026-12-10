@@ -251,7 +251,7 @@ const alertsDiagram: DiagramSpec = {
     { title: "Rules Engine evaluates", body: "The Rules Engine consumes the event and decides what alert it means.", highlight: ["kafka", "rules", "kafka->rules"] },
     {
       title: "Retry, don't drop",
-      body: "A failed consumer retries, and queue diagnostics flag stuck messages — ~40% fewer failed or stuck deliveries.",
+      body: "A failed consumer retries, and queue diagnostics flag stuck messages. Failed or stuck deliveries dropped ~40%.",
       highlight: ["rules", "retry", "kafka", "rules->retry", "retry->kafka"],
     },
     { title: "gRPC hand-off", body: "The Rules Engine hands off to the Notifier over gRPC between .NET 8 services.", highlight: ["rules", "notif", "gw", "rules->notif", "notif->gw"] },
@@ -345,7 +345,7 @@ export const workProjects: WorkProject[] = [
       { title: "Keeping humans in control", body: "An approval gate after every generated artifact." },
       { title: "Consistent agent output", body: "Custom instructions and skills encode the team's conventions." },
       { title: "Traceability", body: "Requirement → story → PR → test case, all linked in Jira." },
-      { title: "Reusability", body: "Built domain-agnostic so other teams can plug in their own releases." },
+      { title: "Reusability", body: "Any team can run its own releases through it." },
     ],
     stack: [
       "GitHub Copilot (agents, skills, custom instructions)",

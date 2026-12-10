@@ -48,7 +48,7 @@ export default function WorkShowcase() {
       id="projects"
       aria-roledescription="carousel"
       aria-label="Work projects"
-      className="relative w-full scroll-mt-[88px] py-20 md:py-28"
+      className="relative w-full py-20 md:py-28"
       onKeyDown={onKeyDown}
     >
       <div className="container-page">

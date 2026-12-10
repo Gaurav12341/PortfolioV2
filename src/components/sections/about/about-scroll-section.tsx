@@ -7,6 +7,8 @@ import { useGSAP } from "@gsap/react";
 import { sequence, type SequenceTier } from "@/content/sequence";
 import { aboutIntro } from "@/content/about";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
+import { getLenis, scrollGateAt, setScrollGate } from "@/lib/scroll";
+import { setNavHidden } from "@/lib/nav-visibility";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -45,12 +47,21 @@ const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
 /**
  * Vertical crop focal point for frame i (only matters on screens wider than
  * 16:9): bottom-weighted for the hand sign so the fingertips stay in frame,
- * easing back to centre across the pan to match the portrait layer.
+ * easing across the pan to the portrait's anchor (near the top: the head).
  */
 function focalYFor(i: number) {
+  return sequence.handFocalY + (sequence.portraitFocalY - sequence.handFocalY) * panEase(i);
+}
+
+/** 0 before the pan, easing to 1 on the portrait frame. */
+function panEase(i: number) {
   const from = sequence.panStart - 1;
-  const t = Math.min(1, Math.max(0, (i - from) / (sequence.frameCount - 1 - from)));
-  return sequence.handFocalY + (0.5 - sequence.handFocalY) * easeOutQuad(t);
+  return easeOutQuad(Math.min(1, Math.max(0, (i - from) / (sequence.frameCount - 1 - from))));
+}
+
+/** Left offset of a cover-fitted image nudged `shift` px right, without uncovering the left edge. */
+function shiftedLeft(W: number, dw: number, ox: number, shift: number) {
+  return Math.min(0, Math.max(W - dw, ox + shift));
 }
 
 /** 0–1 strength of the whip-pan speed lines on frame i. */
@@ -104,6 +115,11 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, H: number, k: 
  *                  last frame), slow push-in + parallax (scroll and pointer),
  *                  the about intro fades in, then the pin releases.
  *
+ * A scroll gate holds the visitor at the end of the pin until the clip and
+ * the intro have fully played, so a fast flick can't skip them. The "Keep
+ * scrolling" hint shows whenever the clip isn't playing: before it, and
+ * from the moment it ends until the pin releases.
+ *
  * Frame 0 loads first; the rest stream in progressively and the canvas
  * shows the nearest loaded frame meanwhile. Reduced motion: the portrait
  * and intro render statically with no pin.
@@ -139,6 +155,27 @@ export default function AboutScrollSection() {
   const fourK = tiering?.fourK ?? false;
   /** Phone-shaped screen: strips, focal point eases to the face, no pointer parallax. */
   const mobile = tier === "m";
+
+  /** Desktop: the portrait's left edge in px (matches the canvas's last frame), null = centred. */
+  const [portraitLeft, setPortraitLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (mobile || !tier || !section) {
+      setPortraitLeft(null);
+      return;
+    }
+    const measure = () => {
+      // the layer bleeds 16px each side; desktop portraits are 16:9
+      const W = section.clientWidth + 32;
+      const H = section.clientHeight + 32;
+      const { dw, ox } = cover(W, H, 16, 9, 0.5);
+      setPortraitLeft(Math.round(shiftedLeft(W, dw, ox, sequence.portraitShiftPx)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(section);
+    return () => ro.disconnect();
+  }, [mobile, tier]);
 
   useEffect(() => {
     // Switching shape (strip ↔ full frame) always re-tiers; within full
@@ -185,7 +222,8 @@ export default function AboutScrollSection() {
       canvas.height = Math.round(H * dpr);
     }
     // centred horizontally everywhere: the phone (m) images are framed for a centred crop
-    const { dw, dh, ox, oy } = cover(W, H, img.naturalWidth, img.naturalHeight, 0.5, focalYFor(index));
+    const { dw, dh, ox: ox0, oy } = cover(W, H, img.naturalWidth, img.naturalHeight, 0.5, focalYFor(index));
+    const ox = mobile ? ox0 : shiftedLeft(W, dw, ox0, sequence.portraitShiftPx * panEase(index));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.drawImage(img, ox, oy, dw, dh);
     drawSpeedLines(ctx, W, H, speedLineStrength(index));
@@ -319,6 +357,26 @@ export default function AboutScrollSection() {
         setPortrait(i);
         // only while actually playing (not a jump, e.g. reloading mid-page)
         if (forward && prev < seal.frame && i >= seal.frame && i - prev <= 3) playSeal();
+        if (forward && prev < navOutFrame && i >= navOutFrame && i - prev <= 3) navCrossed = true;
+      };
+
+      /* The navbar leaves once the fingers rise (turning to ash when the clip
+         plays through that frame, sliding up otherwise, e.g. re-entering from
+         below) and comes back once the portrait scrolls away or the clip rewinds. */
+      const navOutFrame = sequence.effects.navOut.frame;
+      let navCrossed = false;
+      let navHidden = false;
+      const syncNav = () => {
+        // stays gone until the portrait is mostly scrolled away (the pin ends
+        // while it still fills the screen)
+        const y = window.scrollY;
+        const inView = y >= st.start && y < st.end + window.innerHeight * 0.6;
+        const want = inView && currentRef.current >= navOutFrame;
+        if (want !== navHidden) {
+          navHidden = want;
+          setNavHidden(want, navCrossed ? "dissolve" : "slide");
+        }
+        navCrossed = false;
       };
 
       /* Clip state: `f` is the (fractional) frame, advanced by time, not scroll. */
@@ -326,9 +384,15 @@ export default function AboutScrollSection() {
       let f = 0;
       let forward = false;
       const setForward = (v: boolean) => {
-        if (v === forward) return;
         forward = v;
-        if (hintRef.current) gsap.to(hintRef.current, { opacity: v ? 0 : 1, duration: 0.4, overwrite: true });
+      };
+      /** Hint hidden only while the clip plays (it would compete with it). */
+      let hintShown = true;
+      const syncHint = () => {
+        const show = !(forward && f < last);
+        if (show === hintShown || !hintRef.current) return;
+        hintShown = show;
+        gsap.to(hintRef.current, { opacity: show ? 1 : 0, duration: show ? 0.6 : 0.3, delay: show ? 0.3 : 0, overwrite: true });
       };
 
       // Paused: the ticker below plays it toward the scroll position.
@@ -337,8 +401,10 @@ export default function AboutScrollSection() {
       tl.fromTo(shadeRef.current, { opacity: 0 }, { opacity: 1, duration: introStart + 0.1 - framesEnd }, framesEnd)
         .fromTo(
           pushRef.current,
-          { scale: 1, y: 0 },
-          { scale: sequence.zoom, y: -sequence.parallaxPx, duration: 1 - framesEnd, ease: "none" },
+          // anchored at the top edge: the art has no room above the head, so
+          // the push-in grows down and sideways and never lifts the head out
+          { scale: 1, y: 0, transformOrigin: "50% 0%" },
+          { scale: sequence.zoom, y: 0, duration: 1 - framesEnd, ease: "none" },
           framesEnd,
         );
 
@@ -416,6 +482,8 @@ export default function AboutScrollSection() {
           f = Math.max(0, f - fps * dt);
         }
         showFrame(forward ? Math.floor(f) : Math.ceil(f));
+        syncHint();
+        syncNav();
 
         // Handoff: the pan has just eased to a stop, so the push-in starts
         // from rest and accelerates (ease-in on its speed) rather than
@@ -446,12 +514,37 @@ export default function AboutScrollSection() {
       };
       gsap.ticker.add(tick);
 
+      /* Scroll gate: the end of the pin holds until everything has played.
+         Wheel and touch drags are held in Lenis (lib/scroll); this catches
+         the rest (keyboard, phone momentum, no Lenis) by snapping back. */
+      setScrollGate({ end: () => st.end, closed: () => f < last || tl.progress() < 0.995 });
+      let lastY = window.scrollY;
+      const onScroll = () => {
+        const y = window.scrollY;
+        const at = scrollGateAt(lastY);
+        // A jump of more than a screen in one event is navigation (a /#work
+        // link, find-in-page, focus moving), not a flick: let it through.
+        const jump = y - lastY > window.innerHeight;
+        if (at !== null && y > at + 1 && !jump) {
+          const lenis = getLenis();
+          if (lenis) lenis.scrollTo(at, { immediate: true, force: true });
+          else window.scrollTo(0, at);
+          lastY = at;
+          return;
+        }
+        lastY = y;
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+
       draw(currentRef.current);
       const onResize = () => draw(currentRef.current);
       window.addEventListener("resize", onResize);
       return () => {
         gsap.ticker.remove(tick);
+        if (navHidden) setNavHidden(false);
         st.kill();
+        setScrollGate(null);
+        window.removeEventListener("scroll", onScroll);
         window.removeEventListener("resize", onResize);
       };
     },
@@ -512,7 +605,7 @@ export default function AboutScrollSection() {
   /** Where the seal accent centres: the hands on frame seal.frame, which sit higher in the wide frames. */
   const sealAt = mobile ? sequence.effects.seal.at : sequence.effects.seal.atWide;
   const subject = sequence.portrait.subject;
-  const objectPosition = "50% 50%";
+  const objectPosition = `${portraitLeft === null ? "50%" : `${portraitLeft}px`} ${sequence.portraitFocalY * 100}%`;
   /** Intro lines start hidden and are faded in by the timeline. */
   const hidden = reduce ? undefined : { opacity: 0 };
 
@@ -588,7 +681,7 @@ export default function AboutScrollSection() {
 
       {/* Scroll hint */}
       {!reduce && (
-        <div ref={hintRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center gap-2.5">
+        <div ref={hintRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center gap-2.5 short:bottom-4">
           <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-white/85 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]">Keep scrolling</span>
           <span className="relative h-9 w-px overflow-hidden bg-white/25">
             <span className="absolute inset-x-0 top-0 h-1/3 bg-brand [animation:scroll-cue_2.2s_cubic-bezier(0.22,1,0.36,1)_infinite]" />
@@ -601,7 +694,7 @@ export default function AboutScrollSection() {
           layout, sized in vw so it holds its proportions at any width: bracket
           box from 3.75vw to ~32vw, vertically centred. */}
       <div ref={textRef} className="absolute inset-0 flex items-end md:items-center">
-        <div className="w-full px-4 pb-10 short:pb-5 md:w-auto md:px-0 md:pb-0 md:pl-[3.75vw]">
+        <div className="w-full px-4 pb-24 short:pb-[4.5rem] md:w-auto md:px-0 md:pb-0 md:pl-[3.75vw]">
           <div className="relative max-w-xl p-6 short:px-5 short:py-4 md:w-[max(28.5vw,23rem)] md:max-w-none md:px-[max(2vw,1.5rem)] md:py-[max(2.1vw,1.5rem)]">
             {/* Corner brackets */}
             {(["left-0 top-0 border-l border-t", "right-0 top-0 border-r border-t", "bottom-0 left-0 border-b border-l", "bottom-0 right-0 border-b border-r"] as const).map(

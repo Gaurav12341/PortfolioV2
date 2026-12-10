@@ -4,7 +4,7 @@
  */
 export const contact = {
   heading: "Hiring for backend or AI? Let's talk.",
-  sub: "Pick a 30-minute slot, or reach me directly. I reply within a day.",
+  sub: "Pick a 30-minute slot, or reach me directly. Expect a reply within 24–48 hours.",
   badge: "Available for Backend, AI & Full-stack roles",
 
   /**

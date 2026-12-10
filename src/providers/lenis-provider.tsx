@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { ReactLenis, useLenis } from "lenis/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { setLenis } from "@/lib/scroll";
+import { gateVirtualScroll, setLenis } from "@/lib/scroll";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -54,7 +54,7 @@ const LenisWrapper = ({ children }: { children?: React.ReactNode }) => {
   return (
     <>
       {enabled && (
-        <ReactLenis root autoRaf={false} options={{ syncTouch: false }}>
+        <ReactLenis root autoRaf={false} options={{ syncTouch: false, virtualScroll: gateVirtualScroll }}>
           <LenisGsapSync />
         </ReactLenis>
       )}
