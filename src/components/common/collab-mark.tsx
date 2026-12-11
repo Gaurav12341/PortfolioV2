@@ -37,7 +37,8 @@ type Stage = { from: DOMRect; start: number; phase: "in" | "out" };
  *
  * Loops run only while it's on screen, and not at all under reduced motion.
  */
-export function CollabMark({ label = "Let's collaborate ✦ Click to start ✦" }: { label?: string }) {
+/* "•" rather than ✦: SVG textPath can only hold text, and the latin font subset has no ✦ */
+export function CollabMark({ label = "Let's collaborate • Click to start •" }: { label?: string }) {
   const [open, setOpen] = useState(false);
   /** Mount the modal only once it has been opened (it stays mounted for its exit animation). */
   const [used, setUsed] = useState(false);

@@ -7,6 +7,7 @@ import { ArchDiagram } from "@/components/diagram/ArchDiagram";
 import { BeforeAfter } from "@/components/diagram/BeforeAfter";
 import { CountUp, Reveal } from "@/components/motion";
 import { platformContext, workProjects, type WorkProject } from "@/content/projects";
+import { SHOWCASE_SELECT } from "@/lib/showcase";
 import { cn } from "@/lib/utils";
 import { VariantToggle, type RagMode } from "./variant-toggle";
 import { HandNote } from "@/components/common/hand-note";
@@ -31,6 +32,16 @@ export default function WorkShowcase() {
     (i: number) => setActive(((i % total) + total) % total),
     [total],
   );
+
+  /* "Field Engineer RAG Assistant" link in SupportRAG (lib/showcase.ts) */
+  React.useEffect(() => {
+    const onSelect = (e: Event) => {
+      const i = workProjects.findIndex((p) => p.slug === (e as CustomEvent<string>).detail);
+      if (i >= 0) setActive(i);
+    };
+    window.addEventListener(SHOWCASE_SELECT, onSelect);
+    return () => window.removeEventListener(SHOWCASE_SELECT, onSelect);
+  }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest("input, textarea")) return;
@@ -137,15 +148,17 @@ function Slide({ project: p, index, active }: { project: WorkProject; index: num
   const spec = p.variants ? p.variants[mode] : p.diagram;
 
   return (
-    <article
+    <div
       id={`slide-${p.slug}`}
       role="tabpanel"
       aria-labelledby={`tab-${p.slug}`}
       aria-hidden={!active}
       inert={!active}
       className={cn(
-        "col-start-1 row-start-1 rounded-3xl border border-line bg-surface-solid/60 p-5 backdrop-blur-sm transition-[opacity,transform,visibility] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:p-8 lg:p-10",
-        active ? "visible translate-y-0 opacity-100" : "invisible translate-y-2 opacity-0",
+        "col-start-1 row-start-1 rounded-3xl border border-line bg-surface-solid/60 p-5 backdrop-blur-sm transition-[opacity,transform,visibility] ease-[cubic-bezier(0.22,1,0.36,1)] md:p-8 lg:p-10",
+        // Sequential, not a cross-fade: the outgoing slide clears in 150ms and the
+        // incoming one waits for it, so two titles/diagrams never overlap mid-switch.
+        active ? "visible translate-y-0 opacity-100 delay-150 duration-500" : "invisible translate-y-2 opacity-0 delay-0 duration-150",
       )}
     >
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-8">
@@ -239,7 +252,7 @@ function Slide({ project: p, index, active }: { project: WorkProject; index: num
 
         </div>
       </div>
-    </article>
+    </div>
   );
 }
 

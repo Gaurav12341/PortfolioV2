@@ -6,8 +6,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { sequence, type SequenceTier } from "@/content/sequence";
 import { aboutIntro } from "@/content/about";
+import { Sparkle } from "@/components/common/sparkle";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
-import { getLenis, scrollGateAt, setScrollGate } from "@/lib/scroll";
+import { getLenis, scrollGateAt, scrollToTarget, setScrollGate } from "@/lib/scroll";
 import { setNavHidden } from "@/lib/nav-visibility";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -689,6 +690,22 @@ export default function AboutScrollSection() {
         </div>
       )}
 
+      {/* Skip: for visitors who came for the work. A programmatic scroll, so
+          the scroll gate lets it straight through. */}
+      {!reduce && (
+        <a
+          href="#work"
+          onClick={(e) => {
+            e.preventDefault();
+            scrollToTarget("#work");
+          }}
+          className="group absolute bottom-7 right-4 z-10 inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/45 px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.22em] text-white/75 transition-colors hover:border-brand/70 hover:text-white focus-visible:border-brand focus-visible:text-white short:bottom-3 md:bottom-8 md:right-8"
+        >
+          Skip to work
+          <span aria-hidden className="transition-transform duration-300 group-hover:translate-y-0.5">↓</span>
+        </a>
+      )}
+
       {/* About intro */}
       {/* Phones: bottom, over the bottom shade. Desktop: matches the reference
           layout, sized in vw so it holds its proportions at any width: bracket
@@ -704,7 +721,7 @@ export default function AboutScrollSection() {
             )}
 
             <p data-line className="mb-5 font-mono text-[11px] uppercase tracking-[0.3em] text-brand short:mb-2.5 md:mb-[1.2vw] md:text-[clamp(10px,0.6vw,13px)]" style={hidden}>
-              ✦ {aboutIntro.kicker} ✦
+              <span className="inline-flex items-center gap-[0.6em]"><Sparkle />{aboutIntro.kicker}<Sparkle /></span>
             </p>
 
             <h2 data-line className="mb-5 text-3xl font-bold leading-[1.08] text-white short:mb-3 short:text-[26px] sm:text-4xl md:mb-[1.3vw] md:leading-[1.02] md:text-[clamp(1.75rem,2.6vw,3.75rem)]" style={hidden}>
@@ -735,7 +752,7 @@ export default function AboutScrollSection() {
 
             <p data-line style={hidden}>
               <span className="font-mono text-xs uppercase tracking-[0.25em] text-white md:text-[clamp(10px,0.56vw,12px)]">{aboutIntro.status}</span>{" "}
-              <span aria-hidden className="text-brand">✦</span>
+              <Sparkle className="text-brand" />
             </p>
           </div>
         </div>

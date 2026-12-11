@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CONTACT_EMAIL } from "@/lib/constants";
+import { Sparkle } from "@/components/common/sparkle";
 
 const schema = z.object({
   // max lengths match the server limits in app/api/collab/route.ts
@@ -248,7 +249,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                     textTransform: "uppercase",
                   }}
                 >
-                  ✦ GAURAV RAJ
+                  <Sparkle /> GAURAV RAJ
                 </span>
 
                 <motion.button
@@ -322,7 +323,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                       marginBottom: "28px",
                     }}
                   >
-                    ✦ INITIATE COLLABORATION
+                    <Sparkle /> INITIATE COLLABORATION
                   </motion.p>
 
                   {/* Stacked giant words */}

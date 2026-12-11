@@ -2,6 +2,7 @@ import { SplitText } from "@/components/motion";
 import { hero } from "@/content/hero";
 import { GraphLoader } from "./graph-loader";
 import { HeroCtas } from "./hero-ctas";
+import { TomoeMark } from "@/components/common/tomoe-mark";
 
 /**
  * Typographic hero over the live SystemGraph canvas (PHASES.md · Phase 2).
@@ -34,10 +35,7 @@ export default function Hero() {
             className="anim-fade-up mb-8 inline-flex items-center gap-2.5 rounded-full border border-line bg-surface-solid/70 py-1.5 pl-3 pr-4 font-mono text-xs text-muted-foreground backdrop-blur-sm"
             style={{ "--d": "0s" } as React.CSSProperties}
           >
-            <span className="relative flex size-2" aria-hidden>
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-              <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-            </span>
+            <TomoeMark className="size-3.5" />
             {hero.status}
           </p>
 

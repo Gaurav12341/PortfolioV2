@@ -11,7 +11,14 @@ export const supportRag = {
   meta: "Personal project · Oct 2026 · Open code on GitHub",
   summary:
     "A citation-grounded troubleshooting copilot over ~5,400 pages of Kubernetes, PostgreSQL, Kafka and GitHub Actions docs. It refuses with “No documented fix found” when the docs don't have the answer.",
-  why: "Built to push further than my work RAG on retrieval, guardrails and evals.",
+  /** Rendered as: lead + before + <link to the production RAG case study> + after. */
+  why: {
+    lead: "The next step after my production RAG.",
+    before: "At Honeywell I built the ",
+    link: "Field Engineer RAG Assistant",
+    linkSlug: "production-rag",
+    after: " that 150+ field engineers rely on. SupportRAG is where I push further on retrieval, guardrails and evals.",
+  },
   evalNote:
     "108-question reference set · LLM-as-judge from a different model family, validated against hand labels (29/30 agreement) · Wilson CIs · failure taxonomy (retrieval miss, generation error, verifier false refusal, unsafe claim).",
 

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUpRight, ChevronDown, FlaskConical } from "lucide-react";
+import { ArrowUpRight, ChevronDown, FlaskConical, Zap } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
 import { CountUp, Reveal, RevealItem, SplitText } from "@/components/motion";
 import { ArchDiagram } from "@/components/diagram/ArchDiagram";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { HandNote } from "@/components/common/hand-note";
 import { AnimatePresence, motion, type Transition } from "motion/react";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
+import { showCaseStudy } from "@/lib/showcase";
 
 /** Strong ease-out (same curve as --ease-out in the animate skill). */
 const EASE_OUT: Transition["ease"] = [0.23, 1, 0.32, 1];
@@ -144,8 +145,20 @@ export default function SupportRagSection() {
         <Reveal delay={0.1}>
           <p className="mt-5 max-w-3xl text-lead text-muted-foreground">{p.summary}</p>
           <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Why I built it: </span>
-            {p.why.replace(/^Built to /, "to ")}
+            <span className="font-medium text-foreground">{p.why.lead} </span>
+            {p.why.before}
+            <a
+              href="#projects"
+              onClick={(e) => {
+                e.preventDefault();
+                showCaseStudy(p.why.linkSlug);
+              }}
+              className="font-medium text-accent-text underline decoration-accent-text/40 underline-offset-4 transition-colors hover:decoration-accent-text"
+            >
+              {p.why.link}
+              <span aria-hidden> ↓</span>
+            </a>
+            {p.why.after}
           </p>
         </Reveal>
 
@@ -204,8 +217,15 @@ export default function SupportRagSection() {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
               <h3 className="text-h3 font-semibold">How it works</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Pick a step to trace it. Click any stage to break it and see what fails.
+              <p className="mt-1 text-sm text-muted-foreground">Pick a step to trace it.</p>
+              <p className="mt-3 inline-flex items-center gap-2.5 rounded-full border border-brand/50 bg-brand/10 py-1.5 pl-2 pr-3.5 text-sm text-foreground">
+                <span className="relative flex size-5 items-center justify-center rounded-full bg-brand text-brand-fg">
+                  <span aria-hidden className="absolute inset-0 rounded-full bg-brand motion-safe:animate-ping motion-safe:[animation-duration:2s]" />
+                  <Zap className="relative size-3" aria-hidden />
+                </span>
+                <span>
+                  <span className="font-semibold">Try it:</span> click any stage to break it and see what fails downstream.
+                </span>
               </p>
             </div>
             <div
@@ -225,7 +245,7 @@ export default function SupportRagSection() {
             </div>
           </div>
 
-          <ArchDiagram spec={supportRagDiagram} activeStep={step} className="mx-auto mt-6 max-w-md md:mt-8 md:max-w-none" />
+          <ArchDiagram spec={supportRagDiagram} activeStep={step} nudge="embed" className="mx-auto mt-6 max-w-md md:mt-8 md:max-w-none" />
 
           <p aria-live="polite" className="mt-6 min-h-[3rem] max-w-3xl text-sm leading-relaxed text-muted-foreground md:text-base">
             {step === null ? (
