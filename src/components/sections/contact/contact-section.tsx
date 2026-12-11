@@ -19,6 +19,7 @@ import { trackResumeDownload } from "@/lib/analytics";
 import { LoadOnView } from "@/components/common/load-on-view";
 import { BookerSkeleton } from "./booker-skeleton";
 import { WorkspaceMotion } from "./workspace-motion";
+import { TomoeMark } from "@/components/common/tomoe-mark";
 
 /** "11:47 PM" in Bengaluru, refreshed every 20s. Null until mounted (no SSR mismatch). */
 function useLocalTime() {
@@ -123,10 +124,7 @@ export default function ContactSection() {
 
                 {/* local time for whoever is picking a slot (over the empty chair, clear of the scene) */}
                 <p className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/55 px-3 py-1 font-mono text-[11px] text-white/85 backdrop-blur-md">
-                  <span aria-hidden className="relative flex size-1.5">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/70" />
-                    <span className="relative size-1.5 rounded-full bg-emerald-400" />
-                  </span>
+                  <TomoeMark className="size-3" />
                   Bengaluru{localTime ? ` · ${localTime}` : ""} <span className="text-white/50">IST</span>
                 </p>
               </div>
@@ -134,10 +132,7 @@ export default function ContactSection() {
 
             <Reveal>
               <p className="inline-flex items-center gap-2.5 rounded-full border border-line bg-surface-solid/70 px-3.5 py-1.5 text-sm text-foreground">
-                <span aria-hidden className="relative flex size-2">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
-                  <span className="relative size-2 rounded-full bg-brand" />
-                </span>
+                <TomoeMark className="size-4" />
                 {contact.badge}
               </p>
             </Reveal>

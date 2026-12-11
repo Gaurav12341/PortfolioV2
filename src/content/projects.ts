@@ -365,10 +365,10 @@ export const workProjects: WorkProject[] = [
     slug: "production-rag",
     title: "Field Engineer RAG Assistant",
     short: "Field Engineer RAG",
-    kicker: "Work · Production",
+    kicker: "Work · Production · Sole engineer",
     oneLiner:
       "A production RAG assistant used by 150+ field engineers, running both in the cloud and air-gapped on-prem, with answers end to end in under 5 seconds.",
-    role: "Main engineer.",
+    role: "Sole engineer. I designed and built it end to end: ingestion and embeddings, retrieval and the answer-or-decline thresholds, and both deployments, cloud and fully air-gapped.",
     context:
       "Field engineers install and configure the platform at hospital sites, often on networks with no internet. They need fast, grounded answers from installation and configuration manuals, release notes and Technical Info (TI) documents.",
     problem:
@@ -395,10 +395,10 @@ export const workProjects: WorkProject[] = [
     slug: "realtime-alerts",
     title: "Real-Time Alert Pipeline",
     short: "Real-Time Alerts",
-    kicker: "Work · Production",
+    kicker: "Work · Production · Team platform",
     oneLiner:
       "Fault-tolerant event streaming that delivers clinical alerts to web and mobile within 3 seconds worst case, with ~40% fewer failed or stuck message deliveries.",
-    role: "Main engineer on my 4 services. The platform's 15+ services communicate over Kafka.",
+    role: "Built with the team; I owned 4 of the platform's 15+ services end to end. Two at its core: the API gateway and the user and organisation service. Two features: the clinical-notifications service that publishes alert events to Kafka, and a Node.js live-monitoring service that pushes real-time updates to the web dashboard and mobile app.",
     context:
       "The platform's 15+ services talk over Kafka, and clinical alerts have to reach web and mobile clients quickly and reliably.",
     problem:
@@ -413,7 +413,7 @@ export const workProjects: WorkProject[] = [
       { title: "A hard latency ceiling", body: "3 seconds is the maximum delay to web and mobile clients, not an average." },
       { title: "Releasing without going dark", body: "Zero-downtime service updates keep the pipeline live during releases." },
     ],
-    stack: ["Kafka", ".NET 8 / C#", "gRPC", "SignalR", "React / Redux / TypeScript", "Prometheus"],
+    stack: ["Kafka", ".NET 8 / C#", "Node.js", "gRPC", "SignalR", "React / Redux / TypeScript", "Prometheus"],
     diagram: alertsDiagram,
   },
   {
@@ -423,7 +423,7 @@ export const workProjects: WorkProject[] = [
     kicker: "Work · Production · Sole owner",
     oneLiner:
       "A .NET 8 installer that deploys and configures all 15+ services on hospital servers, and cut deployment time by 67% (about 2 hours → 40 minutes) across 50+ hospital networks.",
-    role: "Sole owner.",
+    role: "Sole owner. I designed and built it, from the prerequisite checks and staged, resumable install to the health checks that confirm every service is up.",
     context: "Every hospital site runs the platform's 15+ services on its own on-prem servers.",
     problem: "On-prem sites are slow, inconsistent and sometimes get interrupted mid-install, and manual installs took hours.",
     metrics: [

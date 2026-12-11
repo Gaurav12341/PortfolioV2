@@ -9,7 +9,7 @@ export const aboutIntro = {
   kicker: "About Me",
   /** Rendered as: before + <em>emphasis</em> + after. */
   headline: { before: "I'd rather let the", emphasis: "work", after: "do the talking." },
-  line: "2.5+ years building backend systems and cloud platforms at Honeywell, after a 6-month internship there, plus production AI/RAG systems on top of them. Built on one simple rule: ship something measurable, and defend it.",
+  line: "Two-plus years full-time at Honeywell, after a 6-month internship there, building backend systems, cloud platforms and the production AI/RAG systems that run on them. One rule throughout: ship something measurable, and defend it.",
   disciplines: ["Backend", "Distributed Systems", "Cloud", "AI"],
   status: "Open to Opportunities",
 } as const;
@@ -19,7 +19,7 @@ export const about = {
 
   /** Short paragraphs, under 120 words in total. */
   story: [
-    "I'm a backend engineer at Honeywell, 2.5+ years in after a 6-month internship there. Most days that means .NET microservices, Kafka, Kubernetes, PostgreSQL and Redis, deployed across 50+ healthcare networks, many of them on-prem.",
+    "I'm a backend and AI engineer at Honeywell: full-time for 2+ years, after joining as a 6-month intern. Most days that means .NET microservices, Kafka, Kubernetes, PostgreSQL and Redis, deployed across 50+ healthcare networks, many of them on-prem.",
     "Lately I build AI tools on top of that: a RAG assistant that ~150 field engineers use in production, an agent pipeline that takes a brief to tested code, and the evals that tell me whether any of it is right.",
   ],
 
@@ -32,7 +32,7 @@ export const about = {
     subject: { desktop: "/images/portrait-full.webp", mobile: "/images/portrait-full-sm.webp", width: 788, height: 1400 },
     alt: "Illustrated full-body portrait of Gaurav Raj in a black shirt and trousers",
     nameplate: "Gaurav Raj",
-    caption: ["Software Engineer I, Honeywell", "Bengaluru"],
+    caption: ["Backend & AI Engineer, Honeywell", "Bengaluru"],
     /** Pointer travel (px) for a depth-1 layer, and the scroll push-in. */
     pointerPx: 14,
     zoom: 1.05,
@@ -40,22 +40,32 @@ export const about = {
 
   /** CountUp animates the first number in `value`. */
   stats: [
-    { value: "2.5+", unit: "yrs", label: "building backend systems" },
+    { value: "2+", unit: "yrs", label: "full-time on backend & AI, after a 6-month internship" },
     { value: "150", label: "field engineers on my production RAG" },
     { from: "20s", value: "<3s", label: "dashboard queries, 50K records" },
     { value: "~$6K", label: "saved by the agentic PDLC pipeline in one release" },
   ],
 
-  /** simple-icons export names; items without one render as text only. */
+  /** simple-icons export names ("si…"), or a key of the extra icons in stack-band.tsx. */
   stack: [
     {
       group: "Backend",
       items: [
         { name: ".NET / C#", icon: "siDotnet" },
         { name: "Python", icon: "siPython" },
+        { name: "Node.js", icon: "siNodedotjs" },
         { name: "FastAPI", icon: "siFastapi" },
         { name: "GraphQL", icon: "siGraphql" },
         { name: "REST", icon: "siOpenapiinitiative" },
+      ],
+    },
+    {
+      group: "Frontend",
+      items: [
+        { name: "React", icon: "siReact" },
+        { name: "Next.js", icon: "siNextdotjs" },
+        { name: "TypeScript", icon: "siTypescript" },
+        { name: "Tailwind CSS", icon: "siTailwindcss" },
       ],
     },
     {
@@ -71,20 +81,23 @@ export const about = {
     {
       group: "Cloud & DevOps",
       items: [
+        { name: "Azure", icon: "azure" },
+        { name: "AKS", icon: "cluster" },
+        { name: "GCP", icon: "siGooglecloud" },
         { name: "Docker", icon: "siDocker" },
         { name: "Kubernetes", icon: "siKubernetes" },
-        { name: "AKS" },
         { name: "CI/CD", icon: "siGithubactions" },
       ],
     },
     {
       group: "AI",
       items: [
-        { name: "RAG" },
-        { name: "LLM evals" },
+        { name: "RAG", icon: "rag" },
+        { name: "LLM evals", icon: "evals" },
+        { name: "LoRA fine-tuning", icon: "lora" },
+        { name: "Google ADK", icon: "siGoogle" },
         { name: "Claude Agent SDK", icon: "siClaude" },
         { name: "MCP", icon: "siModelcontextprotocol" },
-        { name: "Groq" },
       ],
     },
   ],
@@ -141,6 +154,7 @@ export const timeline: Role[] = [
           { figure: "40%+", text: "higher availability through Kafka orchestration, zero-downtime updates and service recovery" },
           { figure: "50%", text: "shorter release cycles and 60% less manual effort from CI/CD automation, ~80 engineering hours saved a month" },
           { figure: "20s→<3s", text: "on a 50K-record analytics dashboard, with GraphQL filtering, pagination and Redis caching behind .NET REST and gRPC services" },
+          { text: "React and TypeScript features on the clinical web dashboard, when a change spans the UI and the services behind it" },
           { text: "Rebuilt Keycloak SSO as an automated .NET workflow, shipped with zero known release defects" },
         ],
       },
@@ -153,7 +167,7 @@ export const timeline: Role[] = [
         ],
       },
     ],
-    stack: [".NET 8", "C#", "Kafka", "PostgreSQL", "Redis", "Kubernetes", "Python", "FastAPI", "React"],
+    stack: [".NET 8", "C#", "Node.js", "Kafka", "PostgreSQL", "Redis", "Kubernetes", "Python", "FastAPI", "React", "TypeScript"],
   },
   {
     when: "Jan - Jul 2024",

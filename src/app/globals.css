@@ -272,6 +272,17 @@
   100% { opacity: 0.3; }
   50% { opacity: 1; }
 }
+/* "Break me" nudge on the SupportRAG diagram */
+@keyframes diagram-nudge {
+  0% { opacity: 0.9; transform: scale(1); }
+  70%,
+  100% { opacity: 0; transform: scale(1.12); }
+}
+@keyframes diagram-nudge-tag {
+  0%,
+  100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
 @keyframes dash-flow {
   to {
     stroke-dashoffset: -20;

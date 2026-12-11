@@ -48,6 +48,8 @@ type Props = {
   className?: string;
   /** Static thumbnail: no packets, no tooltips, no dash animation. */
   mini?: boolean;
+  /** Breakable node to point at (pulsing ring + "break me" tag) until the visitor breaks something. */
+  nudge?: string;
 };
 
 type Placed = DiagramNode & { cx: number; cy: number; w: number };
@@ -71,7 +73,7 @@ type Placed = DiagramNode & { cx: number; cy: number; w: number };
  * - a11y: role="img" + aria-label summary, plus a visually hidden ordered
  *   list of the steps and node notes. Breakable nodes are buttons.
  */
-export function ArchDiagram({ spec, activeStep = null, className, mini = false }: Props) {
+export function ArchDiagram({ spec, activeStep = null, className, mini = false, nudge }: Props) {
   const reduce = useReducedMotionSafe();
   const animated = !mini && !reduce;
   const breakable = !mini && spec.nodes.some((n) => n.failure);
@@ -95,6 +97,12 @@ export function ArchDiagram({ spec, activeStep = null, className, mini = false }
   const hits = React.useMemo(() => downstream(spec, broken), [spec, broken]);
   const brokenNode = broken ? spec.nodes.find((n) => n.id === broken) ?? null : null;
   const toggle = React.useCallback((id: string) => setBroken((b) => (b === id ? null : id)), []);
+  /** The nudge goes away for good once anything has been broken. */
+  const [tried, setTried] = React.useState(false);
+  React.useEffect(() => {
+    if (broken) setTried(true);
+  }, [broken]);
+  const nudgeId = breakable && !tried && !step ? nudge ?? null : null;
 
   /** After a repair, the stages that were down power back on in order. */
   const [restoring, setRestoring] = React.useState<Map<string, number> | null>(null);
@@ -111,7 +119,7 @@ export function ArchDiagram({ spec, activeStep = null, className, mini = false }
     return () => window.clearTimeout(t);
   }, [broken, hits, brokenNode]);
 
-  const svgProps = { spec, lit, step, animated, mini, broken, hits, restoring, onBreak: breakable ? toggle : undefined, reduce };
+  const svgProps = { spec, lit, step, animated, mini, broken, hits, restoring, onBreak: breakable ? toggle : undefined, reduce, nudgeId };
 
   // Small screens scroll wide diagrams horizontally: bring the active step's
   // nodes into view when the step changes.
@@ -204,6 +212,7 @@ function DiagramSvg({
   restoring,
   onBreak,
   reduce,
+  nudgeId = null,
   panelInline = false,
   className,
 }: {
@@ -218,6 +227,7 @@ function DiagramSvg({
   restoring: Map<string, number> | null;
   onBreak?: (id: string) => void;
   reduce: boolean;
+  nudgeId?: string | null;
   /** Show the break panel over the diagram, next to the broken node (phones). */
   panelInline?: boolean;
   className?: string;
@@ -496,6 +506,40 @@ function DiagramSvg({
             />
           ))}
         </g>
+
+        {/* "Break me" nudge: a pulsing ring and tag on one stage, until the first break */}
+        {nudgeId &&
+          (() => {
+            const n = placed.get(nudgeId);
+            if (!n) return null;
+            const x = n.cx - n.w / 2;
+            const y = n.cy - nodeH / 2;
+            return (
+              <g aria-hidden pointerEvents="none">
+                <rect
+                  x={x - 5}
+                  y={y - 5}
+                  width={n.w + 10}
+                  height={nodeH + 10}
+                  rx={16}
+                  fill="none"
+                  className="stroke-brand"
+                  strokeWidth={1.5}
+                  style={
+                    animated
+                      ? { transformBox: "fill-box", transformOrigin: "center", animation: "diagram-nudge 2s cubic-bezier(0.22,1,0.36,1) infinite" }
+                      : { opacity: 0.7 }
+                  }
+                />
+                <g style={animated ? { animation: "diagram-nudge-tag 2s ease-in-out infinite" } : undefined}>
+                  <rect x={x + 10} y={y - 10} width={78} height={20} rx={10} className="fill-brand" />
+                  <text x={x + 49} y={y + 4} textAnchor="middle" className="fill-brand-fg font-mono" fontSize={10} fontWeight={700} letterSpacing={0.8}>
+                    BREAK ME
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
       </svg>
 
       {/* Tooltip */}
