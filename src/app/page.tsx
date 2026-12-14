@@ -5,6 +5,7 @@ import WorkShowcase from "@/components/sections/work/work-showcase";
 import SupportRagSection from "@/components/sections/featured/supportrag-section";
 import AboutScrollSection from "@/components/sections/about/about-scroll-section";
 import AboutSection from "@/components/sections/about/about-section";
+import { ProfilePageData } from "@/components/common/structured-data";
 
 /**
  * Server component. No preloader: the hero text is in the initial HTML and
@@ -13,6 +14,7 @@ import AboutSection from "@/components/sections/about/about-section";
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center">
+      <ProfilePageData />
       <Hero />
 
       {/* Scroll sequence: frames, then the portrait reveal (Phase 5) */}
