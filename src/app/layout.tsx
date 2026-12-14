@@ -20,7 +20,7 @@ export const viewport: Viewport = {
 };
 
 /** PHASES.md Phase 8. "·" instead of an em-dash: none in visible copy. */
-const TITLE = "Gaurav Raj · Backend & AI Engineer";
+const TITLE = "Gaurav Raj · Backend & AI Engineer, Bengaluru";
 const DESCRIPTION =
   "Backend & AI Engineer at Honeywell, Bengaluru. I build distributed systems and RAG pipelines that stay up under real load: .NET, Node.js, Kafka, Kubernetes, Python.";
 

@@ -1,5 +1,5 @@
 /** Production URL. Change it here if the site moves (e.g. to the bare domain). */
-export const BASE_URL = "https://portfolio.gaurav-raj.in";
+export const BASE_URL = "https://gaurav-raj.in";
 /** BASE_URL without the scheme, for share cards and email footers. */
 export const SITE_HOST = new URL(BASE_URL).host;
 
