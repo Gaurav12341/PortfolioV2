@@ -49,6 +49,20 @@ export function CalInline({ calLink, notes }: { calLink: string; notes?: string 
   reduceRef.current = reduce;
   const href = `https://cal.com/${calLink}${notes ? `?notes=${encodeURIComponent(notes)}` : ""}`;
 
+  /* Cal's embed ignores iframeAttrs (only `id` is copied), so set
+     scrolling="no" ourselves the moment the iframe is inserted. Without it the
+     iframe shows its own scrollbar whenever Cal's content grows before the
+     iframe is resized: a second scroll track just left of ours. */
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const lock = () => box.querySelectorAll("iframe").forEach((f) => f.getAttribute("scrolling") !== "no" && f.setAttribute("scrolling", "no"));
+    lock();
+    const mo = new MutationObserver(lock);
+    mo.observe(box, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
+
   useEffect(() => {
     let alive = true;
     setStatus("loading");
@@ -123,7 +137,6 @@ export function CalInline({ calLink, notes }: { calLink: string; notes?: string 
             layout: "month_view",
             theme,
             ...(notes ? { notes } : {}),
-            iframeAttrs: { scrolling: "no" },
           }}
           className={`w-full [&_iframe]:block transition-opacity duration-500 ${status === "ready" ? "opacity-100" : "opacity-0"}`}
         />

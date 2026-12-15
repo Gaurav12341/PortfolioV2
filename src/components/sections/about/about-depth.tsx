@@ -120,6 +120,41 @@ function Plane({
 const SLICES = 14;
 const SLICE_GAP = 3.2;
 
+/** Nameplate extrusion: layer count and spacing (px of z per layer). */
+const NAME_SLICES = 12;
+const NAME_GAP = 2.6;
+
+/**
+ * The nameplate's 3D extrusion in flex mode, the lettering counterpart of
+ * StandeeSlices: copies of the name stacked behind it in z. A crimson rim
+ * right behind the face, then brand-tinted layers darkening to near-black,
+ * so the letters read as solid blocks when the stack turns. Hidden when
+ * flat, so the normal view is untouched.
+ */
+function NameSlices({ amount, text }: { amount: MotionValue<number>; text: string }) {
+  const opacity = useTransform(amount, (f) => Math.min(1, Math.max(0, f * 1.6)));
+  return (
+    <motion.span aria-hidden className="pointer-events-none absolute inset-0" style={{ opacity, transformStyle: "preserve-3d" }}>
+      {Array.from({ length: NAME_SLICES }, (_, i) => {
+        const k = i + 1;
+        const mix = Math.round(55 - (k / NAME_SLICES) * 47); // brand share: 51% near the front → 8% at the back
+        return (
+          <span
+            key={k}
+            className="absolute inset-0"
+            style={{
+              transform: `translateZ(${-k * NAME_GAP}px)`,
+              color: k === 1 ? "var(--color-brand)" : `color-mix(in srgb, var(--color-brand) ${mix}%, #0b0a0d)`,
+            }}
+          >
+            {text}
+          </span>
+        );
+      })}
+    </motion.span>
+  );
+}
+
 /**
  * The cut-out's thickness in flex mode: copies of the silhouette stacked
  * behind it in z, like a thick acrylic standee. The slice nearest the
@@ -349,13 +384,16 @@ export function AboutDepth() {
                 // min tops keep the name clear of the "Let me Flex!" button after its
                 // 60px scroll drift (short phones, tablets, 14"/15.6" laptops)
                 className="absolute inset-x-0 top-[max(20svh,11.5rem)] flex justify-center md:top-[21svh] md:max-lg:top-[max(21svh,14rem)] lg:max-2xl:top-[max(21svh,13rem)]"
-                style={reduce ? undefined : { y: nameScrollY }}
+                style={reduce ? { transformStyle: "preserve-3d" } : { y: nameScrollY, transformStyle: "preserve-3d" }}
               >
                 <motion.span
-                  className="type-nameplate whitespace-nowrap text-[clamp(2.5rem,9.4vw,10rem)] text-foreground/90"
-                  style={still ?? name}
+                  className="type-nameplate relative whitespace-nowrap text-[clamp(2.5rem,9.4vw,10rem)] text-foreground/90"
+                  style={{ ...(still ?? name), transformStyle: "preserve-3d" }}
                 >
-                  {d.nameplate}
+                  {/* extrusion behind the letters (flex mode only) */}
+                  {thick && <NameSlices amount={amount} text={d.nameplate} />}
+                  {/* solid face once extruded, so the crimson rim doesn't tint through the 90% text */}
+                  <span className={`relative transition-colors duration-500 ${flex ? "text-foreground" : ""}`}>{d.nameplate}</span>
                 </motion.span>
               </motion.div>
             </Plane>
