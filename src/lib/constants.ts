@@ -4,7 +4,7 @@ export const BASE_URL = "https://gaurav-raj.in";
 export const SITE_HOST = new URL(BASE_URL).host;
 
 // Set up on Cal.com with a "30min" event type.
-export const CAL_USERNAME: string | null = "gaurav-raj-ergsgy";
+export const CAL_USERNAME: string | null = "gaurav-raj";
 
 export const CONTACT_EMAIL = "graj.work2706@gmail.com";
 

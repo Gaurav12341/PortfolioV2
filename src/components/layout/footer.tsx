@@ -13,7 +13,7 @@ import {
 import { Logo } from "@/components/brand/logo";
 import { CollabMark } from "@/components/common/collab-mark";
 import { Magnetic, Reveal, SplitText } from "@/components/motion";
-import { RESUME_PATH, SOCIAL_LINKS, SOURCE_URL } from "@/lib/constants";
+import { RESUME_PATH, SOCIAL_LINKS } from "@/lib/constants";
 import { scrollToTarget } from "@/lib/scroll";
 import { trackResumeDownload } from "@/lib/analytics";
 
@@ -36,7 +36,8 @@ const linkCls =
 
 /**
  * Footer (PHASES.md Phase 8): the closing line with the collab mark, sitemap,
- * links elsewhere, and a bottom bar with the source link and back-to-top.
+ * links elsewhere, and a bottom bar with my working rule (the one from the
+ * About intro) and back-to-top.
  * Section links work from case-study pages too (they go to /#id there).
  */
 export default function Footer() {
@@ -153,16 +154,10 @@ export default function Footer() {
         {/* bottom bar */}
         <div className="mt-16 flex flex-col-reverse items-start gap-4 border-t border-line pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>© {year} Gaurav Raj</p>
+          {/* my working rule, the same line that closes the About intro */}
           <p className="font-mono">
-            Built with Next.js ·{" "}
-            <a
-              href={SOURCE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-foreground underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent-text hover:decoration-current"
-            >
-              source on GitHub
-            </a>
+            <span className="text-accent-text">//</span> Ship something measurable,{" "}
+            <span className="text-foreground">and defend it.</span>
           </p>
           <button
             type="button"

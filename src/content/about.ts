@@ -9,7 +9,7 @@ export const aboutIntro = {
   kicker: "About Me",
   /** Rendered as: before + <em>emphasis</em> + after. */
   headline: { before: "I'd rather let the", emphasis: "work", after: "do the talking." },
-  line: "Two-plus years full-time at Honeywell, after a 6-month internship there, building backend systems, cloud platforms and the production AI/RAG systems that run on them. One rule throughout: ship something measurable, and defend it.",
+  line: "Two-plus years full-time at Honeywell, building backend systems, cloud platforms and the production AI/RAG systems that run on them. One rule throughout: ship something measurable, and defend it.",
   disciplines: ["Backend", "Distributed Systems", "Cloud", "AI"],
   status: "Open to Opportunities",
 } as const;
@@ -19,7 +19,7 @@ export const about = {
 
   /** Short paragraphs, under 120 words in total. */
   story: [
-    "I'm a backend and AI engineer at Honeywell: full-time for 2+ years, after joining as a 6-month intern. Most days that means .NET microservices, Kafka, Kubernetes, PostgreSQL and Redis, deployed across 50+ healthcare networks, many of them on-prem.",
+    "I've spent 2+ years as a backend and AI engineer at Honeywell. Day to day, that means .NET microservices on Kafka, Kubernetes, PostgreSQL and Redis, running across 50+ healthcare networks, many of them on-prem.",
     "Lately I build AI tools on top of that: a RAG assistant that ~150 field engineers use in production, an agent pipeline that takes a brief to tested code, and the evals that tell me whether any of it is right.",
   ],
 
@@ -40,7 +40,7 @@ export const about = {
 
   /** CountUp animates the first number in `value`. */
   stats: [
-    { value: "2+", unit: "yrs", label: "full-time on backend & AI, after a 6-month internship" },
+    { value: "2+", unit: "yrs", label: "full-time on backend & AI" },
     { value: "150", label: "field engineers on my production RAG" },
     { from: "20s", value: "<3s", label: "dashboard queries, 50K records" },
     { value: "~$6K", label: "saved by the agentic PDLC pipeline in one release" },
