@@ -156,7 +156,7 @@ export default function Footer() {
           <p>© {year} Gaurav Raj</p>
           {/* my working rule, the same line that closes the About intro */}
           <p className="font-mono">
-            <span className="text-accent-text">//</span> Ship something measurable,{" "}
+            <span className="text-accent-text">{"//"}</span> Ship something measurable,{" "}
             <span className="text-foreground">and defend it.</span>
           </p>
           <button
