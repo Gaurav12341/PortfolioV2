@@ -162,7 +162,7 @@ export default function Footer() {
           <button
             type="button"
             onClick={() => scrollToTarget(0)}
-            className="group relative inline-flex items-center gap-2 rounded-full border border-line-strong px-3.5 py-1.5 text-foreground after:absolute after:-inset-y-2 after:inset-x-0 transition-[border-color,color,transform] duration-200 hover:border-brand hover:text-accent-text active:scale-[0.97]"
+            className="group relative inline-flex items-center gap-2 rounded-full border border-line-strong px-3.5 py-1.5 text-foreground max-md:min-h-11 transition-[border-color,color,transform] duration-200 hover:border-brand hover:text-accent-text active:scale-[0.97]"
           >
             Back to top
             <IconArrowUp

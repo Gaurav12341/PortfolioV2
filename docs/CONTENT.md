@@ -16,7 +16,7 @@ order Backend → AI → Full-stack.
 |---|---|---|
 | Domain, Cal.com username, contact email, social links, résumé path, source repo | `src/lib/constants.ts` | `BASE_URL`, `CAL_USERNAME`, `CONTACT_EMAIL`, `SOCIAL_LINKS`, `RESUME_PATH`, `SOURCE_URL` |
 | Hero: status line, name, title, summary, buttons, proof chips | `src/content/hero.ts` | `hero` |
-| Text over the portrait at the end of the scroll sequence | `src/content/about.ts` | `aboutIntro` |
+| Scroll sequence: line over the portrait, and the 20 s / <3 s dashboard story | `src/content/about.ts` | `aboutIntro`, `sceneStory` |
 | About section: headline, story, stats, stack, principles, recognition, "currently", hobbies | `src/content/about.ts` | `about` |
 | Experience timeline (roles, dates, bullet points, stack) | `src/content/about.ts` | `timeline` |
 | SupportRAG: summary, video, metrics, decisions, links, architecture diagram | `src/content/supportrag.ts` | `supportRag`, `supportRagDiagram` |
@@ -53,8 +53,7 @@ buttons and the download tracking already point at it.
 `portrait-generated.jpg` in `public/_incoming/`, run `node scripts/make-pan-frames.cjs`,
 then the two ffmpeg export commands.
 
-**Change availability.** `hero.status` and `contact.badge`, plus the "Open to
-Opportunities" line in `aboutIntro.status`.
+**Change availability.** `hero.status` and `contact.badge`.
 
 **Move to a different domain.** Change `BASE_URL` in `src/lib/constants.ts`. Metadata,
 sitemap, robots, JSON-LD, share cards and the email footer all derive from it. Then add

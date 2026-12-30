@@ -1,8 +1,8 @@
 /**
  * Lets a section hide the fixed navbar for a moment (the Naruto scroll
  * sequence clears the stage once the hand sign starts). `dissolve` breaks the
- * pill into particles; `slide` just slides it up. Showing it again always
- * slides it back down.
+ * pill into particles, and on the way back gathers it from them; `slide` just
+ * slides it up or down.
  */
 export type NavHideMode = "dissolve" | "slide";
 export type NavVisibilityDetail = { hidden: boolean; mode: NavHideMode };

@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CONTACT_EMAIL } from "@/lib/constants";
+import { TRAP_FIELD } from "@/lib/spam-guard";
 import { Sparkle } from "@/components/common/sparkle";
 
 const schema = z.object({
@@ -57,7 +58,9 @@ export default function CollabModal({ isOpen, onClose }: Props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState<null | "failed" | "wait">(null);
+  /** The trap field: only a bot fills it in. */
+  const trapRef = useRef<HTMLInputElement>(null);
 
   const {
     register,
@@ -66,10 +69,29 @@ export default function CollabModal({ isOpen, onClose }: Props) {
     reset,
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
-  // Escape key + body scroll lock
+  /** Focus moves into the dialog on open, Tab stays inside it, and closing puts it back. */
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => opener?.focus?.({ preventScroll: true });
+  }, [isOpen]);
+
+  // Escape key + Tab trap + body scroll lock
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const items = [...dialogRef.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not([tabindex='-1']), textarea")];
+      if (!items.length) return;
+      const at = document.activeElement as HTMLElement;
+      const edge = e.shiftKey ? items[0] : items[items.length - 1];
+      const outside = !dialogRef.current.contains(at) || at === dialogRef.current;
+      if (at === edge || outside) {
+        e.preventDefault();
+        (e.shiftKey ? items[items.length - 1] : items[0]).focus();
+      }
     };
     if (isOpen) {
       document.addEventListener("keydown", onKey);
@@ -88,7 +110,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
     if (!isOpen) {
       const t = setTimeout(() => {
         setIsSuccess(false);
-        setSubmitError(false);
+        setSubmitError(null);
         reset();
         setSelectedType("");
         setIsSubmitting(false);
@@ -99,20 +121,20 @@ export default function CollabModal({ isOpen, onClose }: Props) {
 
   const onSubmit = async (data: FormData) => {
     setIsSubmitting(true);
-    setSubmitError(false);
+    setSubmitError(null);
     try {
       const res = await fetch("/api/collab", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, projectType: selectedType }),
+        body: JSON.stringify({ ...data, projectType: selectedType, [TRAP_FIELD]: trapRef.current?.value ?? "" }),
       });
       if (res.ok) {
         setIsSuccess(true);
       } else {
-        setSubmitError(true);
+        setSubmitError(res.status === 429 ? "wait" : "failed");
       }
     } catch {
-      setSubmitError(true);
+      setSubmitError("failed");
     } finally {
       setIsSubmitting(false);
     }
@@ -140,19 +162,18 @@ export default function CollabModal({ isOpen, onClose }: Props) {
   const labelStyle: React.CSSProperties = {
     display: "block",
     fontFamily: "var(--font-poppins)",
-    fontSize: "9px",
-    letterSpacing: "0.28em",
+    fontSize: "12px",
+    letterSpacing: "0.16em",
     textTransform: "uppercase",
-    color: "rgba(255,255,255,0.28)",
+    color: "rgba(255,255,255,0.7)",
     marginBottom: "10px",
   };
 
   const errorStyle: React.CSSProperties = {
-    color: RED,
-    fontSize: "10px",
+    color: "#ff7a8a",
+    fontSize: "13px",
     marginTop: "6px",
     fontFamily: "var(--font-poppins)",
-    letterSpacing: "0.1em",
   };
 
   return (
@@ -160,8 +181,8 @@ export default function CollabModal({ isOpen, onClose }: Props) {
       {/* Scoped styles for placeholder + scrollbar */}
       <style>{`
         .collab-input::placeholder {
-          color: rgba(255,255,255,0.16);
-          font-size: 13px;
+          color: rgba(255,255,255,0.5);
+          font-size: 14px;
           letter-spacing: 0.04em;
         }
         .collab-input::-webkit-scrollbar { display: none; }
@@ -175,7 +196,9 @@ export default function CollabModal({ isOpen, onClose }: Props) {
             animate={{ clipPath: "circle(150% at 50% 50%)" }}
             exit={{ clipPath: "circle(0% at 50% 50%)" }}
             transition={{ duration: 0.88, ease: [0.76, 0, 0.24, 1] }}
-            className="fixed inset-0 z-200"
+            ref={dialogRef}
+            tabIndex={-1}
+            className="fixed inset-0 z-200 outline-none"
             style={{ background: "#080808" }}
             aria-modal="true"
             role="dialog"
@@ -267,7 +290,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                       fontSize: "10px",
                       letterSpacing: "0.3em",
                       textTransform: "uppercase",
-                      color: "rgba(255,255,255,0.25)",
+                      color: "rgba(255,255,255,0.7)",
                       transition: "color 0.2s",
                     }}
                   >
@@ -360,9 +383,9 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                     transition={{ delay: 1.04, duration: 0.8 }}
                     style={{
                       fontFamily: "var(--font-poppins)",
-                      fontSize: "11px",
-                      lineHeight: "1.8",
-                      color: "rgba(255,255,255,0.28)",
+                      fontSize: "14px",
+                      lineHeight: "1.7",
+                      color: "rgba(255,255,255,0.7)",
                       marginTop: "30px",
                       maxWidth: "260px",
                     }}
@@ -422,6 +445,11 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                         transition={{ duration: 0.35 }}
                         noValidate
                       >
+                        {/* Trap for bots: out of sight, out of the tab order and hidden from screen readers */}
+                        <div aria-hidden="true" className="absolute left-[-9999px] top-0 size-px overflow-hidden">
+                          <input ref={trapRef} type="text" name={TRAP_FIELD} tabIndex={-1} autoComplete="off" />
+                        </div>
+
                         {/* ── NAME ── */}
                         <motion.div
                           className="mb-7"
@@ -446,11 +474,13 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                               ...baseInput,
                               borderBottom: borderBottom("name"),
                             }}
+                            aria-invalid={!!errors.name}
+                            aria-describedby={errors.name ? "collab-name-error" : undefined}
                             onFocus={() => setFocusedField("name")}
                             onBlur={() => setFocusedField(null)}
                           />
                           {errors.name && (
-                            <p style={errorStyle} role="alert">
+                            <p id="collab-name-error" style={errorStyle} role="alert">
                               ↳ {errors.name.message}
                             </p>
                           )}
@@ -481,11 +511,13 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                               ...baseInput,
                               borderBottom: borderBottom("email"),
                             }}
+                            aria-invalid={!!errors.email}
+                            aria-describedby={errors.email ? "collab-email-error" : undefined}
                             onFocus={() => setFocusedField("email")}
                             onBlur={() => setFocusedField(null)}
                           />
                           {errors.email && (
-                            <p style={errorStyle} role="alert">
+                            <p id="collab-email-error" style={errorStyle} role="alert">
                               ↳ {errors.email.message}
                             </p>
                           )}
@@ -525,17 +557,18 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                                   aria-pressed={active}
                                   style={{
                                     fontFamily: "var(--font-poppins)",
-                                    fontSize: "9px",
-                                    letterSpacing: "0.2em",
+                                    fontSize: "12px",
+                                    letterSpacing: "0.1em",
                                     textTransform: "uppercase",
+                                    minHeight: "44px",
                                     padding: "9px 15px",
                                     border: `1px solid ${active ? RED : "rgba(255,255,255,0.16)"}`,
                                     background: active
                                       ? `oklch(59.71% 0.23 23.86 / 0.12)`
                                       : "transparent",
                                     color: active
-                                      ? RED
-                                      : "rgba(255,255,255,0.4)",
+                                      ? "white"
+                                      : "rgba(255,255,255,0.7)",
                                     cursor: "pointer",
                                     transition: "all 0.22s ease",
                                   }}
@@ -574,11 +607,13 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                               lineHeight: "1.65",
                               borderBottom: borderBottom("message"),
                             }}
+                            aria-invalid={!!errors.message}
+                            aria-describedby={errors.message ? "collab-message-error" : undefined}
                             onFocus={() => setFocusedField("message")}
                             onBlur={() => setFocusedField(null)}
                           />
                           {errors.message && (
-                            <p style={errorStyle} role="alert">
+                            <p id="collab-message-error" style={errorStyle} role="alert">
                               ↳ {errors.message.message}
                             </p>
                           )}
@@ -592,7 +627,11 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                             style={{ ...errorStyle, marginBottom: "12px" }}
                             role="alert"
                           >
-                            ↳ Something went wrong. Please try again, or email {CONTACT_EMAIL}.
+                            ↳{" "}
+                            {submitError === "wait"
+                              ? "That's a lot of messages in a short time. Please wait ten minutes, or email "
+                              : "Something went wrong. Please try again, or email "}
+                            {CONTACT_EMAIL}.
                           </motion.p>
                         )}
 
@@ -667,8 +706,8 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                                 position: "relative",
                                 zIndex: 1,
                                 fontFamily: "var(--font-poppins)",
-                                fontSize: "10px",
-                                letterSpacing: "0.38em",
+                                fontSize: "13px",
+                                letterSpacing: "0.24em",
                                 textTransform: "uppercase",
                                 color: "white",
                                 display: "flex",
@@ -765,7 +804,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                             fontFamily: "var(--font-poppins)",
                             fontSize: "12px",
                             lineHeight: "1.85",
-                            color: "rgba(255,255,255,0.32)",
+                            color: "rgba(255,255,255,0.7)",
                             marginBottom: "32px",
                           }}
                         >

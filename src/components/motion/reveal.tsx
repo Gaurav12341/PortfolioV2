@@ -30,7 +30,8 @@ const itemVariants: Variants = {
  * - `<Reveal>` animates itself.
  * - `<Reveal stagger={0.08}>` animates each `<RevealItem>` child in sequence.
  *
- * Under prefers-reduced-motion the content renders statically.
+ * Under prefers-reduced-motion the content renders statically. `data-reveal` lets
+ * globals.css show it when the scripts that would reveal it never arrive.
  */
 export function Reveal({
   children,
@@ -58,6 +59,7 @@ export function Reveal({
 
   return (
     <MotionTag
+      data-reveal
       className={className}
       initial="hidden"
       whileInView="show"
@@ -84,7 +86,7 @@ export function RevealItem({
 
   const MotionTag = motion[as] as typeof motion.div;
   return (
-    <MotionTag className={className} variants={itemVariants}>
+    <MotionTag data-reveal className={className} variants={itemVariants}>
       {children}
     </MotionTag>
   );

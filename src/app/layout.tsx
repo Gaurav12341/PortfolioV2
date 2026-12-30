@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { AppToaster } from "@/components/common/app-toaster";
 import FooterSection from "@/components/layout/footer";
 import Navbar from "@/components/layout/navbar";
+import { PhoneActions } from "@/components/layout/phone-actions";
 import StructuredData from "@/components/common/structured-data";
 import Analytics from "@/components/common/analytics";
 import ConsoleLog from "@/components/common/console-log";
@@ -90,6 +91,10 @@ export default function RootLayout({
       <head>
         {/* Decides before first paint whether the intro plays (once per session) */}
         <script dangerouslySetInnerHTML={{ __html: introBootScript }} />
+        {/* No JavaScript at all: nothing would lift the intro or reveal the sections, so start without either */}
+        <noscript>
+          <style>{"#intro-preloader{display:none}[data-reveal],[data-word]{opacity:1!important;transform:none!important}"}</style>
+        </noscript>
         <StructuredData />
       </head>
       <body className="antialiased" id="top">
@@ -113,6 +118,7 @@ export default function RootLayout({
             <Navbar />
             <main id="main">{children}</main>
             <FooterSection />
+            <PhoneActions />
           </LenisWrapper>
           <AppToaster />
           <Analytics />

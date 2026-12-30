@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ArchDiagram } from "./ArchDiagram";
 import type { DiagramSpec } from "./types";
 import { cn } from "@/lib/utils";
+import { prefersReducedMotion } from "@/lib/scroll";
 
 /**
  * Scroll-synced architecture story (PHASES.md · Phase 4a).
@@ -13,7 +14,8 @@ import { cn } from "@/lib/utils";
  * the left; whichever step crosses the middle of the viewport is active, and
  * the diagram highlights its nodes/edges and dims the rest.
  *
- * Mobile: diagram on top, then a tappable stepper (prev / next / dots).
+ * Mobile: a stepper (prev / next / dots) that sticks under the navbar, with the
+ * diagram below it. Phones scroll the diagram sideways to the step's stages.
  */
 export function DiagramStory({
   spec,
@@ -24,6 +26,8 @@ export function DiagramStory({
   toolbar?: React.ReactNode;
 }) {
   const [active, setActive] = React.useState(0);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const diagramRef = React.useRef<HTMLDivElement>(null);
   const stepRefs = React.useRef<(HTMLLIElement | null)[]>([]);
 
   // Desktop: activate the step crossing the viewport's middle band.
@@ -44,6 +48,26 @@ export function DiagramStory({
 
   const steps = spec.steps;
   const step = steps[active];
+
+  /** Phones: the diagram may not fit under the card, so picking a step also brings its stages into view there (sideways is the chart's own job). */
+  const go = (i: number) => {
+    const next = Math.min(steps.length - 1, Math.max(0, i));
+    setActive(next);
+    const svg = [...(diagramRef.current?.querySelectorAll("svg[aria-label]") ?? [])].find((el) => el.clientHeight > 0);
+    if (!svg || window.matchMedia("(min-width: 768px)").matches) return;
+    const ys = spec.nodes.filter((n) => steps[next].highlight.includes(n.id)).map((n) => n.y);
+    if (!ys.length) return;
+    // wait for the card to take the new step's height
+    requestAnimationFrame(() => {
+      const box = svg.getBoundingClientRect();
+      const y = (v: number) => box.top + (v / Number(spec.viewBox.split(/\s+/)[3])) * box.height;
+      const roof = 76 + (cardRef.current?.offsetHeight ?? 0) + 12;
+      const floor = window.innerHeight - 80; // clear of the résumé bar
+      const top = y(Math.min(...ys) - 40);
+      if (top >= roof && y(Math.max(...ys) + 40) <= floor) return;
+      window.scrollBy({ top: top - roof, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    });
+  };
 
   return (
     <div>
@@ -86,13 +110,9 @@ export function DiagramStory({
         </div>
       </div>
 
-      {/* ── Mobile / tablet: diagram + stepper ── */}
+      {/* ── Mobile / tablet: stepper + diagram ── */}
       <div className="lg:hidden">
-        <div className="rounded-3xl border border-line bg-surface-solid/70 p-4">
-          {toolbar && <div className="mb-3">{toolbar}</div>}
-          <ArchDiagram spec={spec} activeStep={active} />
-        </div>
-        <div className="mt-4 rounded-2xl border border-line bg-surface-solid/80 p-5" aria-live="polite">
+        <div ref={cardRef} className="sticky top-[4.75rem] z-10 rounded-2xl border border-line bg-surface-solid p-4 shadow-[0_12px_30px_-18px_rgb(0_0_0/0.5)] md:p-5" aria-live="polite">
           <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-xs text-accent-text">
               {String(active + 1).padStart(2, "0")} / {String(steps.length).padStart(2, "0")}
@@ -102,8 +122,8 @@ export function DiagramStory({
                 type="button"
                 aria-label="Previous step"
                 disabled={active === 0}
-                onClick={() => setActive((a) => Math.max(0, a - 1))}
-                className="inline-flex size-9 items-center justify-center rounded-full border border-line disabled:opacity-30"
+                onClick={() => go(active - 1)}
+                className="inline-flex size-11 items-center justify-center rounded-full border border-line disabled:opacity-30"
               >
                 <ChevronLeft className="size-4" aria-hidden />
               </button>
@@ -111,8 +131,8 @@ export function DiagramStory({
                 type="button"
                 aria-label="Next step"
                 disabled={active === steps.length - 1}
-                onClick={() => setActive((a) => Math.min(steps.length - 1, a + 1))}
-                className="inline-flex size-9 items-center justify-center rounded-full border border-line disabled:opacity-30"
+                onClick={() => go(active + 1)}
+                className="inline-flex size-11 items-center justify-center rounded-full border border-line disabled:opacity-30"
               >
                 <ChevronRight className="size-4" aria-hidden />
               </button>
@@ -120,18 +140,24 @@ export function DiagramStory({
           </div>
           <p className="mt-2 text-lg font-semibold">{step.title}</p>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-          <div className="mt-4 flex gap-1.5" role="tablist" aria-label="Steps">
+          <div className="-mb-3 mt-1 flex" role="tablist" aria-label="Steps">
             {steps.map((s, i) => (
               <button
                 key={s.title}
                 role="tab"
                 aria-selected={i === active}
                 aria-label={`Step ${i + 1}: ${s.title}`}
-                onClick={() => setActive(i)}
-                className={cn("h-1.5 rounded-full transition-all", i === active ? "w-6 bg-brand" : "w-1.5 bg-foreground/20")}
-              />
+                onClick={() => go(i)}
+                className="flex h-11 min-w-6 items-center justify-center px-1"
+              >
+                <span aria-hidden className={cn("block h-1.5 rounded-full transition-all", i === active ? "w-6 bg-brand" : "w-1.5 bg-foreground/20")} />
+              </button>
             ))}
           </div>
+        </div>
+        <div ref={diagramRef} className="mt-4 rounded-3xl border border-line bg-surface-solid/70 px-2.5 py-4 [--chart-bleed:0.625rem] md:p-4">
+          {toolbar && <div className="mb-3">{toolbar}</div>}
+          <ArchDiagram spec={spec} activeStep={active} />
         </div>
       </div>
     </div>

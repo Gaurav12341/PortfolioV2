@@ -13,7 +13,7 @@ import { trackResumeDownload } from "@/lib/analytics";
 import { DURATION, EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { onNavVisibility } from "@/lib/nav-visibility";
-import { dissolveNav, showNav, slideNavOut } from "./nav-dissolve";
+import { assembleNav, dissolveNav, showNav, slideNavOut } from "./nav-dissolve";
 
 const NAV_LINKS = [
   { id: "work", label: "Work" },
@@ -92,7 +92,10 @@ const Navbar: React.FC = () => {
     const off = onNavVisibility(({ hidden: next, mode }) => {
       if (next === hidden) return;
       hidden = next;
-      if (!next) showNav(nav, !!reduce);
+      if (!next) {
+        if (mode === "dissolve" && !reduce) assembleNav(nav);
+        else showNav(nav, !!reduce);
+      }
       else if (mode === "dissolve" && !reduce) dissolveNav(nav);
       else slideNavOut(nav, !!reduce);
     });
@@ -129,7 +132,7 @@ const Navbar: React.FC = () => {
       <nav
         ref={navRef}
         aria-label="Primary"
-        className="pointer-events-auto flex w-full max-w-3xl items-center justify-between gap-2 rounded-full border border-line bg-surface-solid/85 py-1.5 pl-3 pr-1.5 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.25)] backdrop-blur-xl"
+        className="pointer-events-auto flex w-full max-w-3xl items-center justify-between gap-2 rounded-full border border-line bg-surface-solid/85 py-1.5 pl-3 pr-1.5 max-md:py-1 shadow-[0_8px_30px_-12px_rgb(0_0_0/0.25)] backdrop-blur-xl"
       >
         <a href="#top" onClick={(e) => go(e, "#top")} className="rounded-lg">
           <Logo />
@@ -174,7 +177,7 @@ const Navbar: React.FC = () => {
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger
               aria-label="Open menu"
-              className="inline-flex size-9 items-center justify-center rounded-full text-foreground hover:bg-muted md:hidden"
+              className="inline-flex size-11 items-center justify-center rounded-full text-foreground hover:bg-muted md:hidden"
             >
               <Menu className="size-5" aria-hidden />
             </Dialog.Trigger>
@@ -199,7 +202,7 @@ const Navbar: React.FC = () => {
                         </a>
                         <Dialog.Close
                           aria-label="Close menu"
-                          className="inline-flex size-10 items-center justify-center rounded-full border border-line"
+                          className="inline-flex size-11 items-center justify-center rounded-full border border-line"
                         >
                           <X className="size-5" aria-hidden />
                         </Dialog.Close>

@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { CONTACT_EMAIL, SITE_HOST } from "@/lib/constants";
+import { isOverLimit, isSameSite, TRAP_FIELD, WINDOW_S } from "@/lib/spam-guard";
 
 /**
  * Collab form → email via Resend (free tier).
  * Needs RESEND_API_KEY (.env.local locally, Vercel env vars in production),
  * and gaurav-raj.in verified as a sending domain in the Resend dashboard.
- * Limits match the client-side schema in collab-modal.tsx.
+ * Limits match the client-side schema in collab-modal.tsx. Bots are turned away first (lib/spam-guard.ts).
  */
 const LIMITS = { name: 100, email: 254, projectType: 60, message: 5000 } as const;
+/** Characters of JSON: the longest message with every line break escaped still fits. */
+const MAX_BODY = 20_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function escapeHtml(str: string): string {
@@ -23,6 +26,11 @@ function escapeHtml(str: string): string {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 export async function POST(req: NextRequest) {
+  if (!isSameSite(req)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (isOverLimit(req)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(WINDOW_S) } });
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.error("Collab API: RESEND_API_KEY is not set");
@@ -31,10 +39,14 @@ export async function POST(req: NextRequest) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await req.json()) as Record<string, unknown>;
+    const raw = await req.text();
+    if (raw.length > MAX_BODY) return NextResponse.json({ error: "Too large" }, { status: 413 });
+    body = Object(JSON.parse(raw)) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
+  // refused openly, not with a fake "sent": if a real person ever trips it, the form shows them the email address
+  if (body[TRAP_FIELD]) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
   try {
     const name = str(body.name);

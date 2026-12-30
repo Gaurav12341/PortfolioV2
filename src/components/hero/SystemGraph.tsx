@@ -61,20 +61,20 @@ const DESKTOP: Layout = {
   nodes: [
     // the request
     { id: "web", x: 0.3, y: 0.08, label: "client · react", start: true, note: "React / Redux / TypeScript web app. Every request starts here, and every response comes back here." },
-    { id: "gw", x: 0.47, y: 0.15, label: "api-gateway · .net 8", note: "One of the 4 core services I built and own. Routes every request." },
+    { id: "gw", x: 0.47, y: 0.15, label: "api-gateway · .net 8", note: "One of the 4 services I own. Routes every request." },
     { id: "redis", x: 0.56, y: 0.03, label: "redis cache", note: "Caching behind .NET REST and GraphQL: a 50K-record dashboard went from 20s to under 3s." },
     { id: "auth", x: 0.66, y: 0.17, label: "auth · keycloak sso", note: "Keycloak SSO, rebuilt as an automated .NET workflow. Shipped with zero known release defects." },
     { id: "prom", x: 0.79, y: 0.05, label: "prometheus", note: "Brought 5+ microservices under Prometheus monitoring, and handled their incidents." },
     { id: "router", x: 0.88, y: 0.2, label: "router", fork: true, note: "Where this map splits into two of my systems: events go to clinical alerts, questions go to the RAG assistant." },
     // clinical alerts
     { id: "kafka", x: 0.965, y: 0.31, label: "kafka", note: "The platform's 15+ services talk over Kafka topics." },
-    { id: "rules", x: 0.925, y: 0.42, label: "rules-engine", note: "One of my services. Decides what alert each event means." },
-    { id: "notifier", x: 0.965, y: 0.53, label: "notifier", note: "Clinical Notifications, one of my services. Retries and queue diagnostics: ~40% fewer failed or stuck deliveries." },
+    { id: "rules", x: 0.925, y: 0.42, label: "rules-engine", note: "Decides what alert each event means. I work on it alongside the services I own." },
+    { id: "notifier", x: 0.965, y: 0.53, label: "notifier", note: "Clinical Notifications, one of the 4 services I own. Retries and queue diagnostics: ~40% fewer failed or stuck deliveries." },
     { id: "signalr", x: 0.925, y: 0.64, label: "signalr", note: "Real-time push to connected clients, within 3 seconds worst case." },
     { id: "alert", x: 0.945, y: 0.76, label: "alert · web + mobile", caption: "clinical alerts", note: "Lands on web and mobile. Zero-downtime updates keep it live during releases." },
     // RAG assistant
-    { id: "rag", x: 0.8, y: 0.48, label: "rag-api · fastapi", branch: "ai", note: "Production RAG used by ~150 field engineers, under 5 s end to end." },
-    { id: "search", x: 0.67, y: 0.6, label: "hybrid search", branch: "ai", note: "Vector + keyword search, merged. In SupportRAG: Qdrant + BM25 with an access filter, ~82 ms." },
+    { id: "rag", x: 0.8, y: 0.48, label: "rag-api · fastapi", branch: "ai", note: "Production RAG used by 150+ field engineers, under 5 s end to end." },
+    { id: "search", x: 0.67, y: 0.6, label: "hybrid search", branch: "ai", note: "Vector + keyword search, merged. In SupportRAG: Qdrant + BM25 with an access filter, ~79 ms." },
     { id: "writer", x: 0.77, y: 0.72, label: "writer · llm", branch: "ai", note: "The LLM drafts the answer with a citation for every point." },
     { id: "ollama", x: 0.85, y: 0.89, label: "ollama · on-prem", branch: "ai", note: "The air-gapped variant: local 7B–32B models on hospital hardware, no internet needed." },
     { id: "claim", x: 0.71, y: 0.9, label: "claim-check", branch: "ai", note: "Every claim is checked against its source passage before it's shown." },
@@ -113,7 +113,7 @@ const DESKTOP: Layout = {
   dashed: ["writer>ollama"],
   labels: [
     { from: "router", to: "kafka", text: "events", dx: 10, dy: -8, align: "left", accent: true },
-    { from: "router", to: "rag", text: "questions", dx: -10, dy: 0, align: "right", accent: true },
+    { from: "router", to: "rag", text: "questions", dx: 10, dy: 0, align: "left", accent: true },
     { from: "rules", to: "notifier", text: "grpc", dx: 10, dy: 6, align: "left" },
     { from: "writer", to: "ollama", text: "air-gapped", dx: 10, dy: -8, align: "left" },
   ],
@@ -156,7 +156,11 @@ const MOBILE: Layout = {
   ],
 };
 
-const MOBILE_BREAKPOINT = 768;
+/**
+ * Below this the two-row layout is used: between phone and laptop widths the
+ * full map has no room beside the name, and its nodes landed on each other.
+ */
+const MOBILE_BREAKPOINT = 1200;
 const MAX_PACKETS = 14;
 
 type RNode = NodeDef & {

@@ -115,13 +115,13 @@ export function StackBand({ groups }: { groups: readonly Group[] }) {
   const lit = held ?? active;
 
   return (
-    <section aria-labelledby="stack-title" className="mt-20 md:mt-28">
+    <section aria-labelledby="stack-title" className="mt-12 md:mt-28">
       <div ref={ref} className="container-page">
         <h3 id="stack-title" className="text-h3 font-semibold">
           Stack
         </h3>
 
-        <Reveal stagger={0.08} className="mt-8 grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+        <Reveal stagger={0.08} className="mt-8 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 md:gap-y-8 md:grid-cols-3 lg:grid-cols-5">
           {groups.map((g, gi) => {
             const on = lit === gi;
             return (

@@ -50,6 +50,9 @@ aboutme.md
 
 # dev screenshots (Playwright captures during development)
 /docs/screens/
+
+# site audit: screenshots and raw test output
+/audit/
 PROJECTS.MD
 # local Python tools (rembg for asset prep)
 /.venv-tools/

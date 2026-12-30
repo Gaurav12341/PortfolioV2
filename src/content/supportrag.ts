@@ -10,7 +10,7 @@ export const supportRag = {
   title: "SupportRAG",
   meta: "Personal project · Oct 2026 · Open code on GitHub",
   summary:
-    "A citation-grounded troubleshooting copilot over ~5,400 pages of Kubernetes, PostgreSQL, Kafka and GitHub Actions docs. It refuses with “No documented fix found” when the docs don't have the answer.",
+    "A citation-grounded troubleshooting copilot over ~540 pages of Kubernetes, PostgreSQL, Kafka and GitHub Actions docs and Stack Overflow answers. It refuses with “No documented fix found” when the docs don't have the answer.",
   /** Rendered as: lead + before + <link to the production RAG case study> + after. */
   why: {
     lead: "The next step after my production RAG.",
@@ -20,7 +20,7 @@ export const supportRag = {
     after: " that 150+ field engineers rely on. SupportRAG is where I push further on retrieval, guardrails and evals.",
   },
   evalNote:
-    "108-question reference set · LLM-as-judge from a different model family, validated against hand labels (29/30 agreement) · Wilson CIs · failure taxonomy (retrieval miss, generation error, verifier false refusal, unsafe claim).",
+    "108 questions: 70 for tuning, 38 held out and run once · LLM-as-judge from a different model family (29/30 agreement with AI-assisted reference labels) · Wilson CIs · failure taxonomy (retrieval miss, generation error, verifier false refusal, unsafe claim).",
 
   video: {
     mp4: "/videos/supportrag.mp4",
@@ -33,65 +33,76 @@ export const supportRag = {
   /** `value` is animated by CountUp; `from` is shown before it, static. */
   metrics: [
     {
-      from: "57.5%",
-      value: "82.5%",
-      label: "answer accuracy",
-      detail: "Same 400 questions · baseline: dense-only retrieval, plain prompt, basic guardrails",
-    },
-    {
       value: "78.9%",
-      label: "one-shot holdout",
-      detail: "30/38 · 95% CI 63.7–88.9%",
+      label: "accuracy on held-out questions",
+      detail: "30/38, run once · 95% CI 63.7–88.9%",
     },
     {
-      value: "82",
-      suffix: "/ 82",
+      from: "45%",
+      value: "82.5%",
+      label: "accuracy while tuning",
+      detail: "Same 40 dev questions · after swapping the NLI verifier for an LLM claim check",
+    },
+    {
+      value: "12",
+      suffix: "/ 12",
       label: "unanswerable questions refused",
-      detail: "Says “no documented fix” instead of guessing",
+      detail: "On the holdout: says “no documented fix” instead of guessing",
     },
     {
-      value: "~82 ms",
-      label: "retrieval per answered query",
-      detail: "$0 running cost · ~5.2k tokens per answered query",
+      value: "~79 ms",
+      label: "median search time",
+      detail: "Vector + keyword search · built on free tools and tiers",
     },
   ],
 
-  stack: ["Python", "FastAPI", "Gradio", "Qdrant", "BM25 / RRF", "bge-small", "Groq (gpt-oss)", "Qwen2.5", "Docker", "AKS (dev)", "JWT"],
+  stack: ["Python", "FastAPI", "Next.js", "Qdrant", "BM25 / RRF", "bge-small", "Groq (gpt-oss)", "Qwen2.5", "Docker", "AKS (dev)", "JWT"],
 
   links: {
     repo: "https://github.com/Gaurav12341/SupportRAG",
     evals: "https://github.com/Gaurav12341/SupportRAG#results",
   },
 
-  /** "What I tried and turned off" — reasons from the repo's docs/DECISIONS.md. */
+  /**
+   * "What I tried and turned off": reasons from the repo's docs/DECISIONS.md,
+   * `measured` from docs/RESULTS.md (tuning questions). `bar` values share one
+   * scale per card; `verdict` is for the number shown, not the whole idea.
+   */
   decisions: [
     {
       name: "Cross-encoder reranker",
       why: "Moved some questions up and others down with no clear win, and added seconds of CPU time to every search.",
+      measured: { metric: "Search time on CPU", before: "125 ms", after: "3,197 ms", bar: [125, 3197], verdict: "worse" },
     },
     {
       name: "bge-m3 embeddings",
       why: "Better retrieval scores, but end-to-end answers didn't change, and it's a far heavier model to index and serve on CPU.",
+      measured: { metric: "Evidence reaching the answer", before: "81.0%", after: "76.7%", bar: [81, 76.7], verdict: "worse" },
     },
     {
       name: "Heading-aware chunking",
       why: "Produced many more, smaller chunks; several from one page crowded the top-10 results and recall went down.",
+      measured: { metric: "Right page in the top 5", before: "90.4%", after: "80.8%", bar: [90.4, 80.8], verdict: "worse" },
     },
     {
       name: "HyDE / query rewriting",
-      why: "Slightly better recall, but no more evidence reaching the answer context. Not worth an extra LLM call per question.",
+      why: "Slightly better recall, but the evidence gain was within noise. Not worth an extra LLM call per question.",
+      measured: { metric: "Evidence reaching the answer", before: "63.5%", after: "65.4%", bar: [63.5, 65.4], verdict: "flat" },
     },
     {
       name: "Contextual chunk prefix",
       why: "Evidence in context stayed the same while ranking quality dipped. Mixed result, so it stayed off.",
+      measured: { metric: "Ranking quality (MRR)", before: "0.890", after: "0.842", bar: [0.89, 0.842], verdict: "worse" },
     },
     {
       name: "Recursive chunking",
       why: "Also tried alongside the other chunking variants; recall fell, so plain fixed-size chunks stayed.",
+      measured: { metric: "Right passage in the top 10", before: "75.0%", after: "71.2%", bar: [75, 71.2], verdict: "worse" },
     },
     {
       name: "Agentic retry loop",
       why: "Built and measured on the dev set: no gain, plus extra tokens for every retried question. Switched off.",
+      measured: { metric: "Answer accuracy, 40 dev questions", before: "82.5%", after: "80.0%", bar: [82.5, 80], verdict: "worse" },
     },
   ],
   kept: "Kept: a stronger writer and a wider context window.",
@@ -104,9 +115,6 @@ const BM25_Y = 160;
 const ROW2 = 250;
 const ROW3 = 380;
 const ROW4 = 465;
-const M = (i: number) => 40 + i * 84; // mobile row y
-const L = 105; // mobile left column x
-const R = 315; // mobile right column x
 
 /**
  * SupportRAG pipeline. Every node has a `failure`: clicking it "breaks" that
@@ -117,15 +125,15 @@ const R = 315; // mobile right column x
  */
 export const supportRagDiagram: DiagramSpec = {
   summary:
-    "SupportRAG pipeline. Offline: documents are parsed, cleaned, masked for PII and secrets, chunked with access labels, embedded with bge-small into a Qdrant vector database, and indexed in BM25. Per question: hybrid search with an access filter, RRF fusion, parent-section expansion, a schema-constrained writer, a claim checker, output guardrails, and a FastAPI plus Gradio UI that shows citations. A local Qwen2.5 model is the failsafe writer. HyDE and a cross-encoder reranker were tried and switched off.",
+    "SupportRAG pipeline. Offline: documents are parsed, cleaned, masked for PII and secrets, chunked with access labels, embedded with bge-small into a Qdrant vector database, and indexed in BM25. Per question: hybrid search with an access filter, RRF fusion, parent-section expansion, a schema-constrained writer, a claim checker, output guardrails, and a FastAPI plus Next.js UI that shows citations. A local Qwen2.5 model is the failsafe writer. HyDE and a cross-encoder reranker were tried and switched off.",
   viewBox: "0 0 1200 500",
   nodeW: 160,
   nodeH: 56,
   nodes: [
     // offline ingestion (left → right)
     {
-      id: "ingest", label: "Parse docs", sub: "~5,400 pages", kind: "source", x: 100, y: ROW1,
-      note: "Kubernetes, PostgreSQL, Kafka and GitHub Actions docs, parsed to text.",
+      id: "ingest", label: "Parse docs", sub: "~540 pages", kind: "source", x: 100, y: ROW1,
+      note: "Kubernetes, PostgreSQL, Kafka and GitHub Actions docs plus Stack Overflow answers, parsed to text.",
       failure: { breaks: "Tables and code blocks come out mangled, so commands lose their flags.", sample: "kubectl rollout restart   ← which deployment?", fix: "A structure-aware parser, and spot-checked samples after every crawl.", status: "practice" },
     },
     {
@@ -205,7 +213,7 @@ export const supportRagDiagram: DiagramSpec = {
       failure: { breaks: "A destructive command is shown with no warning.", sample: "DROP TABLE users;", fix: "Pattern-based warnings on destructive commands.", status: "built" },
     },
     {
-      id: "ui", label: "API + UI", sub: "FastAPI · Gradio", kind: "client", x: 100, y: ROW2,
+      id: "ui", label: "API + UI", sub: "FastAPI · Next.js", kind: "client", x: 100, y: ROW2,
       note: "Answer with clickable citations, or “No documented fix found.”",
       failure: { breaks: "A refusal looks like a crash, so users retry or give up.", fix: "A clear “no documented fix” state.", status: "built" },
     },
@@ -220,8 +228,8 @@ export const supportRagDiagram: DiagramSpec = {
     { from: "vdb", to: "fuse" },
     { from: "bm25", to: "fuse" },
     { from: "q", to: "fuse" },
-    { from: "q", to: "hyde", muted: true, only: "desktop" },
-    { from: "fuse", to: "rerank", muted: true, only: "desktop" },
+    { from: "q", to: "hyde", muted: true },
+    { from: "fuse", to: "rerank", muted: true },
     { from: "fuse", to: "expand" },
     { from: "expand", to: "writer" },
     { from: "writer", to: "check" },
@@ -233,7 +241,7 @@ export const supportRagDiagram: DiagramSpec = {
   steps: [
     {
       title: "Ingest",
-      body: "~5,400 public doc pages are parsed, cleaned and deduplicated, with PII and secrets masked before anything is stored.",
+      body: "~540 public pages are parsed, cleaned and deduplicated, with PII and secrets masked before anything is stored.",
       highlight: ["ingest", "clean", "mask", "ingest->clean", "clean->mask"],
     },
     {
@@ -243,7 +251,7 @@ export const supportRagDiagram: DiagramSpec = {
     },
     {
       title: "Retrieve",
-      body: "Dense and BM25 search both run with the user's access filter; RRF merges them and hits expand to their parent section. ~82 ms per answered query.",
+      body: "Dense and BM25 search both run with the user's access filter; RRF merges them and hits expand to their parent section. Median search: ~79 ms.",
       highlight: ["q", "vdb", "bm25", "fuse", "expand", "q->fuse", "vdb->fuse", "bm25->fuse", "fuse->expand"],
     },
     {
@@ -257,32 +265,4 @@ export const supportRagDiagram: DiagramSpec = {
       highlight: ["check", "guard", "ui", "check->guard", "guard->ui"],
     },
   ],
-  /*
-   * Phones: offline steps down the left; the BM25 branch drops straight down
-   * the right into RRF, and the question path continues down the right. The
-   * two switched-off stages sit in their own row at the bottom.
-   */
-  mobile: {
-    viewBox: "0 0 420 1110",
-    nodeW: 170,
-    pos: {
-      ingest: [L, M(0)],
-      clean: [L, M(1)],
-      mask: [L, M(2)],
-      chunk: [L, M(3)],
-      bm25: [R, M(3)],
-      embed: [L, M(4)],
-      vdb: [L, M(5)],
-      q: [L + 15, M(6)],
-      fuse: [R, M(6)],
-      expand: [R, M(7)],
-      writer: [R, M(8)],
-      failsafe: [L + 15, M(8) + 42],
-      check: [R, M(9)],
-      guard: [R, M(10)],
-      ui: [R, M(11)],
-      hyde: [L + 15, M(12) + 30],
-      rerank: [R, M(12) + 30],
-    },
-  },
 };

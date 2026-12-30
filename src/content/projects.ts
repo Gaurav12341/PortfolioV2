@@ -8,7 +8,7 @@ import type { DiagramSpec } from "@/components/diagram/types";
  */
 
 export const platformContext =
-  "At Honeywell I work on a 15+ microservice clinical communication platform running on-prem across 50+ hospital networks. I personally built and own 4 of its core services (API Gateway, User/Organization Management, Rules Engine, Clinical Notifications), plus the installer, the field-engineer RAG assistant and the agentic PDLC workflow.";
+  "At Honeywell I work on a 15+ microservice clinical communication platform running on-prem across 50+ healthcare networks. I own 4 of its services (API Gateway, User/Organization Management, Clinical Notifications, Project Management) and sometimes work on the Rules Engine. I also built the installer, the field-engineer RAG assistant and the agentic PDLC workflow.";
 
 export type Metric = {
   value: string;
@@ -35,6 +35,10 @@ export type WorkProject = {
   diagram: DiagramSpec;
   /** Production RAG: Cloud ⇄ Air-gapped toggle. */
   variants?: { cloud: DiagramSpec; airgap: DiagramSpec };
+  /** Breakable stage that shows the "break me" nudge. */
+  nudge?: string;
+  /** Show the simulated retry timeline under the diagram. */
+  retryDemo?: boolean;
   beforeAfter?: {
     title: string;
     before: { label: string; value: number; display: string };
@@ -55,11 +59,10 @@ const BUS = 452;
 
 const pdlcDiagram: DiagramSpec = {
   summary:
-    "Agentic PDLC workflow in three swimlanes over an integration bus. Requirements: a release brief becomes an MRS, PRS, epics and stories in Jira, with a human review gate after each artifact. Development: GitHub Copilot pulls the story through Jira MCP, builds with custom skills and instructions, and opens a PR for human review. Testing: a Rovo Test agent writes scenarios, Copilot turns them into Playwright scripts, tests run and results link back to Jira while Outlook notifies stakeholders. The bus underneath is MCP, Atlassian REST tokens, Confluence, SharePoint and Outlook COM automation.",
+    "Agentic PDLC workflow in three swimlanes over an integration bus. Requirements: a release brief becomes an MRS, PRS, epics and stories in Jira, with a human review gate after each artifact. Development: GitHub Copilot pulls the story through Jira MCP, builds with custom skills and instructions, and opens a PR for human review. Testing: a Rovo Test agent writes scenarios, Copilot turns them into Playwright scripts, tests run and results link back to Jira while Outlook notifies stakeholders. The bus underneath is MCP, Atlassian REST APIs, Confluence, SharePoint and Outlook.",
   viewBox: "0 0 800 494",
   nodeW: 140,
   nodeH: 52,
-  minWidth: 720,
   lanes: [
     { id: "req", label: "1 · Requirements", sub: "Atlassian Rovo + GitHub Copilot", y: 0, h: 118 },
     { id: "dev", label: "2 · Development", sub: "GitHub Copilot", y: 128, h: 118 },
@@ -87,10 +90,10 @@ const pdlcDiagram: DiagramSpec = {
     { id: "notify", label: "Stakeholders", sub: "Outlook email", kind: "human", x: C[4], y: L3, note: "Stakeholders are notified by email." },
     // Bus
     { id: "mcp", label: "MCP", sub: "Copilot↔Jira", kind: "gateway", x: C[0], y: BUS, note: "MCP connects GitHub Copilot to Jira and GitHub." },
-    { id: "tokens", label: "API tokens", sub: "Atlassian REST", kind: "gateway", x: C[1], y: BUS, note: "Atlassian API tokens for Jira + Confluence REST, instead of org-level apps." },
+    { id: "tokens", label: "REST APIs", sub: "Jira, Conf.", kind: "gateway", x: C[1], y: BUS, note: "Jira and Confluence are reached through their standard REST APIs." },
     { id: "confluence", label: "Confluence", sub: "requirements", kind: "source", x: C[2], y: BUS, note: "Requirement documents." },
     { id: "sharepoint", label: "SharePoint", sub: "source docs", kind: "source", x: C[3], y: BUS, note: "Source documents for the brief." },
-    { id: "outlook", label: "Outlook", sub: "COM automation", kind: "service", x: C[4], y: BUS, note: "Notifications and approval emails via COM automation, because MS Graph access wasn't available." },
+    { id: "outlook", label: "Outlook", sub: "email updates", kind: "service", x: C[4], y: BUS, note: "Sends notifications and approval emails." },
   ],
   edges: [
     { from: "brief", to: "mrs" },
@@ -140,7 +143,7 @@ const pdlcDiagram: DiagramSpec = {
     },
     {
       title: "Results flow back",
-      body: "Results link back to the Jira story, and Outlook (COM) notifies stakeholders.",
+      body: "Results link back to the Jira story, and Outlook notifies stakeholders.",
       highlight: ["run", "results", "notify", "run->results", "results->notify", "outlook", "rails"],
     },
   ],
@@ -155,7 +158,6 @@ function ragDiagram(mode: "cloud" | "airgap"): DiagramSpec {
     viewBox: "0 0 800 480",
     nodeW: 140,
     nodeH: 52,
-    minWidth: 700,
     nodes: [
       { id: "docs", label: "Docs", sub: "manuals · TI", kind: "source", x: C[1], y: 60, note: "Installation and configuration manuals, release notes and Technical Info (TI) documents." },
       { id: "embed", label: "Embed", sub: "embeddings", kind: "model", x: C[2], y: 60, note: "Docs are chunked and embedded once, ahead of time." },
@@ -217,44 +219,117 @@ function ragDiagram(mode: "cloud" | "airgap"): DiagramSpec {
 
 /* ── 4. Real-time alert pipeline ──────────────────────────────────────── */
 
+/**
+ * Every stage has a `failure`, so the diagram can be broken stage by stage.
+ * `status: "built"` only where the platform really does the fix (retries,
+ * queue diagnostics, zero-downtime updates, automated SSO setup); the rest is
+ * labelled best practice. `soft` edges are supporting links that don't pass a
+ * failure on.
+ */
 const alertsDiagram: DiagramSpec = {
   summary:
-    "Real-time alert pipeline. Device events are published to Kafka topics and consumed by the Rules Engine. Failed consumers retry, and queue diagnostics flag stuck messages. The Rules Engine hands off over gRPC to the Notifier service, then through the API Gateway to SignalR, which pushes alerts to the React web dashboard and the mobile app within 3 seconds worst case.",
-  viewBox: "0 0 800 400",
+    "Real-time alert pipeline. Device events are published to Kafka topics and consumed by the Rules Engine. Failed consumers retry, and queue checks flag stuck messages. The Rules Engine hands off over gRPC to the Notifier, which gets roles and sites from the User and Organisation service, backed by a Redis cache. Alerts go through the API Gateway, secured with Keycloak SSO, to SignalR, which pushes them to the React web dashboard and the mobile app within 3 seconds worst case. A Node.js live monitor keeps the dashboard current, and Prometheus watches the services.",
+  viewBox: "0 0 800 450",
   nodeW: 140,
   nodeH: 52,
-  minWidth: 700,
   nodes: [
-    { id: "src", label: "Event source", sub: "devices", kind: "source", x: C[0], y: 60, note: "Device and system events." },
-    { id: "kafka", label: "Kafka topics", sub: "15+ services", kind: "queue", x: C[1], y: 60, note: "The platform's 15+ services communicate over Kafka." },
-    { id: "rules", label: "Rules Engine", sub: "consumer grp", kind: "service", x: C[2], y: 60, note: "One of my services. Evaluates each event." },
-    { id: "notif", label: "Notifier", sub: ".NET 8", kind: "service", x: C[3], y: 60, note: "Clinical Notifications, one of my services." },
-    { id: "gw", label: "API Gateway", sub: "routing", kind: "gateway", x: C[4], y: 60, note: "One of my services." },
-    { id: "retry", label: "Retry + diag", sub: "stuck queues", kind: "guard", x: C[2], y: 200, note: "Failed consumers retry; queue diagnostics flag stuck messages." },
-    { id: "signalr", label: "SignalR", sub: "push ≤ 3 s", kind: "service", x: C[4], y: 200, note: "Real-time push to connected clients." },
-    { id: "web", label: "Web", sub: "React/Redux", kind: "client", x: C[3], y: 340, note: "React / Redux / TypeScript dashboard." },
-    { id: "mobile", label: "Mobile app", sub: "alerts", kind: "client", x: C[4], y: 340 },
+    {
+      id: "src", label: "Devices", sub: "send events", kind: "source", x: C[0], y: 170, note: "Device and system events.",
+      failure: { breaks: "A device goes quiet, and silence looks exactly like “no problem”.", fix: "Heartbeats, so silence raises an alert of its own.", status: "practice" },
+    },
+    {
+      id: "kafka", label: "Kafka", sub: "event topics", kind: "queue", x: C[1], y: 170, note: "The platform's 15+ services communicate over Kafka.",
+      failure: { breaks: "Events stop moving between services, so no new alert is ever decided.", fix: "Replicated brokers, and producers that hold events and resend them once Kafka is back.", status: "practice" },
+    },
+    {
+      id: "rules", label: "Rules Engine", sub: "consumer grp", kind: "service", w: 146, x: C[2], y: 170, note: "Decides what alert each event means. I work on it alongside the services I own.",
+      failure: { breaks: "Events pile up in Kafka and nobody decides which ones matter.", sample: "queue growing · 0 alerts sent", fix: "Failed consumers retry and the stuck queue is flagged. Kafka keeps the events, so work resumes where it stopped.", status: "built" },
+    },
+    {
+      id: "notif", label: "Notifier", sub: ".NET 8", kind: "service", x: C[3], y: 170, note: "Clinical Notifications, one of the 4 services I own. Turns a decision into an alert.",
+      failure: { breaks: "The alert is decided but never sent.", fix: "Zero-downtime updates, so a release never takes it offline, and retries for short failures.", status: "built" },
+    },
+    {
+      id: "gw", label: "API Gateway", sub: "routing", kind: "gateway", x: C[4], y: 170, note: "One of the 4 services I own. The platform's front door: it checks who is calling and routes the request.",
+      failure: { breaks: "The front door is shut, so nothing reaches the apps.", fix: "More than one copy behind health checks, updated one at a time.", status: "practice" },
+    },
+    {
+      id: "diag", label: "Queue check", sub: "stuck queues", kind: "guard", x: C[1], y: 50, note: "Diagnostics that flag stuck messages before users notice.",
+      failure: { breaks: "A stuck queue looks like a quiet day. Alerts wait and nobody knows.", spread: "alerts still flow, but blind", fix: "Queue diagnostics that flag stuck messages.", status: "built" },
+    },
+    {
+      id: "retry", label: "Retry", sub: "failed events", kind: "guard", x: C[2], y: 50, note: "A failed consumer tries again instead of dropping the event.",
+      failure: { breaks: "One brief network error becomes a lost alert.", spread: "healthy alerts still flow", fix: "Automatic consumer retries. With queue checks, failed or stuck deliveries dropped ~40%.", status: "built" },
+    },
+    {
+      id: "prom", label: "Prometheus", sub: "metrics", kind: "service", x: C[3], y: 50, note: "Collects metrics from the services.",
+      failure: { breaks: "Problems grow with no one watching.", spread: "alerts still flow, but blind", fix: "Watch the watcher: an alarm that fires when metrics stop arriving.", status: "practice" },
+    },
+    {
+      id: "sso", label: "Keycloak", sub: "SSO sign-in", kind: "guard", x: C[4], y: 50, note: "Single sign-on. I rebuilt its setup as an automated .NET workflow.",
+      failure: { breaks: "New sign-ins fail. People already signed in carry on until their token expires.", spread: "signed-in users keep working", fix: "Automated setup that validates certificates, instead of manual steps.", status: "built" },
+    },
+    {
+      id: "live", label: "Live view", sub: "Node.js", kind: "service", x: C[1], y: 290, note: "Pushes live updates to the web dashboard and mobile app.",
+      failure: { breaks: "The dashboard freezes but still looks fine.", sample: "last update: 14 min ago", spread: "alerts still arrive", fix: "Show the time of the last update, so old data looks old.", status: "practice" },
+    },
+    {
+      id: "redis", label: "Redis cache", sub: "user roles", kind: "cache", x: C[2], y: 290, note: "Keeps user roles and sites close, so lookups don't hit the database.",
+      failure: { breaks: "Every lookup goes to the database, just when traffic is highest.", spread: "slower, not down", fix: "Fall back to the database with a short timeout. A cache miss may be slow, never wrong.", status: "practice" },
+    },
+    {
+      id: "users", label: "User + Org", sub: "roles, sites", kind: "service", x: C[3], y: 290, note: "User and organisation management, one of the 4 services I own.",
+      failure: { breaks: "The alert has no one to go to: roles and sites can't be looked up.", fix: "Use the last known roles from the cache, and escalate to a default group.", status: "practice" },
+    },
+    {
+      id: "signalr", label: "SignalR", sub: "push ≤ 3 s", kind: "service", x: C[4], y: 290, note: "Real-time push to connected clients, 3 seconds at worst.",
+      failure: { breaks: "Connections drop, and screens quietly show old alerts.", fix: "Clients reconnect on their own, then fetch what they missed.", status: "practice" },
+    },
+    {
+      id: "web", label: "Web", sub: "React/Redux", kind: "client", x: C[3], y: 400, note: "React / Redux / TypeScript dashboard.",
+      failure: { breaks: "A closed or frozen tab misses the alert.", spread: "mobile still gets it", fix: "Every alert goes to web and mobile, so one covers for the other.", status: "built" },
+    },
+    {
+      id: "mobile", label: "Mobile app", sub: "alerts", kind: "client", x: C[4], y: 400, note: "Alerts on the phone.",
+      failure: { breaks: "The phone is offline or out of signal.", spread: "web still gets it", fix: "Hold the alert, and deliver it as soon as the phone reconnects.", status: "practice" },
+    },
   ],
   edges: [
     { from: "src", to: "kafka" },
     { from: "kafka", to: "rules" },
-    { from: "rules", to: "notif", label: "gRPC" },
+    { from: "rules", to: "notif" },
     { from: "notif", to: "gw" },
     { from: "gw", to: "signalr" },
     { from: "signalr", to: "web" },
     { from: "signalr", to: "mobile" },
-    { from: "rules", to: "retry", style: "async" },
-    { from: "retry", to: "kafka", style: "async" },
+    { from: "users", to: "notif" },
+    { from: "sso", to: "gw", soft: true },
+    { from: "redis", to: "users", soft: true },
+    { from: "kafka", to: "live", soft: true },
+    { from: "live", to: "web", soft: true },
+    { from: "rules", to: "retry", style: "async", soft: true },
+    { from: "retry", to: "kafka", style: "async", soft: true },
+    { from: "kafka", to: "diag", style: "async", soft: true },
+    { from: "notif", to: "prom", style: "async", soft: true },
   ],
   steps: [
     { title: "Event published", body: "A device or system event is published to a Kafka topic.", highlight: ["src", "kafka", "src->kafka"] },
     { title: "Rules Engine evaluates", body: "The Rules Engine consumes the event and decides what alert it means.", highlight: ["kafka", "rules", "kafka->rules"] },
     {
       title: "Retry, don't drop",
-      body: "A failed consumer retries, and queue diagnostics flag stuck messages. Failed or stuck deliveries dropped ~40%.",
-      highlight: ["rules", "retry", "kafka", "rules->retry", "retry->kafka"],
+      body: "A failed consumer retries, and queue checks flag stuck messages. Failed or stuck deliveries dropped ~40%.",
+      highlight: ["rules", "retry", "kafka", "diag", "rules->retry", "retry->kafka", "kafka->diag"],
     },
-    { title: "gRPC hand-off", body: "The Rules Engine hands off to the Notifier over gRPC between .NET 8 services.", highlight: ["rules", "notif", "gw", "rules->notif", "notif->gw"] },
+    {
+      title: "Find the right people",
+      body: "The Notifier takes the gRPC hand-off and gets roles and sites from the User + Org service, with a Redis cache in front.",
+      highlight: ["rules", "notif", "users", "redis", "rules->notif", "users->notif", "redis->users"],
+    },
+    {
+      title: "Through the front door",
+      body: "The API Gateway routes the alert on. Keycloak SSO makes sure only signed-in people can receive it.",
+      highlight: ["notif", "gw", "sso", "notif->gw", "sso->gw"],
+    },
     {
       title: "Pushed in ≤ 3 s",
       body: "SignalR pushes the alert to the web dashboard and mobile app within 3 seconds, worst case.",
@@ -262,8 +337,8 @@ const alertsDiagram: DiagramSpec = {
     },
     {
       title: "Live during releases",
-      body: "Zero-downtime service updates keep the pipeline running while new versions roll out.",
-      highlight: ["rules", "notif", "gw", "signalr"],
+      body: "Prometheus watches the services, and zero-downtime updates keep alerts flowing while new versions roll out.",
+      highlight: ["rules", "notif", "gw", "signalr", "prom", "live", "notif->prom"],
     },
   ],
 };
@@ -276,9 +351,8 @@ const installerDiagram: DiagramSpec = {
   viewBox: "0 0 800 260",
   nodeW: 140,
   nodeH: 52,
-  minWidth: 700,
   nodes: [
-    { id: "start", label: "Start", sub: "on-prem server", kind: "client", x: C[0], y: 60, note: "A hospital server, often on a slow or unreliable network." },
+    { id: "start", label: "Start", sub: "on-prem server", kind: "client", x: C[0], y: 60, note: "An on-prem server, where the connection can drop mid-install." },
     { id: "prereq", label: "Prereq check", sub: "validation", kind: "guard", x: C[1], y: 60, note: "Validates prerequisites before touching anything." },
     { id: "stage", label: "Stages", sub: "checkpoints", kind: "service", x: C[2], y: 60, note: "Staged install with resumable checkpoints." },
     { id: "config", label: "Services", sub: "15+ installed", kind: "service", x: C[3], y: 60, note: "Installs and configures all 15+ services." },
@@ -309,57 +383,41 @@ const installerDiagram: DiagramSpec = {
     { title: "Health-checked", body: "Dynamic service polling and health checks confirm each service is actually up.", highlight: ["config", "health", "config->health"] },
     {
       title: "Done in ~40 minutes",
-      body: "About 2 hours down to 40 minutes, rolled out to 50+ hospital networks. The RAG assistant is built in for field engineers.",
+      body: "About 2 hours down to 40 minutes, rolled out to 50+ healthcare networks. The RAG assistant is built in for field engineers.",
       highlight: ["health", "done", "health->done", "rag", "rag->prereq"],
     },
   ],
 };
 
-/* ── Projects (display order from PROJECTS.md) ────────────────────────── */
+/* ── Projects (display order: backend first) ────────────────────────── */
 
 export const workProjects: WorkProject[] = [
   {
-    slug: "agentic-pdlc",
-    title: "Agentic PDLC Workflow",
-    short: "Agentic PDLC",
-    kicker: "Flagship · Work",
+    slug: "realtime-alerts",
+    title: "Real-Time Alert Pipeline",
+    short: "Real-Time Alerts",
+    kicker: "Work · Production · Team platform",
     oneLiner:
-      "A human-in-the-loop agent pipeline that takes a product release from requirements to tested code. Agents in GitHub Copilot and Atlassian Rovo are wired into Jira, Confluence, GitHub, SharePoint and Outlook.",
-    role: "Designed, built, managed and maintained it end to end. Built for cross-domain reuse so other teams can adopt it and log their own savings.",
+      "Fault-tolerant event streaming that delivers clinical alerts to web and mobile within 3 seconds worst case, with ~40% fewer failed or stuck message deliveries.",
+    role: "Built with the team. I own 4 of the platform's 15+ services: the API gateway, user and organisation management, clinical notifications and project management. I also work on the Rules Engine at times.",
     context:
-      "A product release moves through requirements, development and testing, and the material for each step lives in different tools: SharePoint, Confluence, Jira, GitHub and Outlook.",
+      "The platform's 15+ services talk over Kafka, and clinical alerts have to reach web and mobile clients quickly and reliably.",
     problem:
-      "Each hand-off (brief → requirements → stories → code → tests) was manual. The goal was to let agents do the drafting while a human stays in control of every artifact.",
+      "Deliveries could fail or get stuck in queues, and releases couldn't be allowed to interrupt the alert path.",
     metrics: [
-      { value: "~$6K", label: "saved in one release", detail: "Initial effort estimate vs. the actual, earlier delivery" },
-      { value: "24", label: "stories generated", detail: "Plus a detailed MRS and 3 epics" },
-      { value: "60+", label: "test cases generated" },
-      { value: "$24K+", label: "per year", detail: "Across ~4 lite releases a year", projected: true },
+      { value: "~40%", label: "fewer failed / stuck deliveries" },
+      { value: "≤3 s", label: "alert delivery", detail: "Worst case, not average" },
+      { value: "Zero", label: "downtime during updates", detail: "Service updates keep the pipeline live" },
     ],
-    badges: ["Adopted by multiple teams"],
     hardParts: [
-      {
-        title: "Connecting tools without admin rights",
-        body: "Atlassian API tokens and MCP instead of org-level apps, and COM automation for Outlook instead of MS Graph.",
-      },
-      { title: "Keeping humans in control", body: "An approval gate after every generated artifact." },
-      { title: "Consistent agent output", body: "Custom instructions and skills encode the team's conventions." },
-      { title: "Traceability", body: "Requirement → story → PR → test case, all linked in Jira." },
-      { title: "Reusability", body: "Any team can run its own releases through it." },
+      { title: "Failures without losing alerts", body: "Failed consumers retry, and queue diagnostics flag stuck messages." },
+      { title: "A hard latency ceiling", body: "3 seconds is the maximum delay to web and mobile clients, not an average." },
+      { title: "Releasing without going dark", body: "Zero-downtime service updates keep the pipeline live during releases." },
     ],
-    stack: [
-      "GitHub Copilot (agents, skills, custom instructions)",
-      "Claude Sonnet / Opus (in Copilot + Rovo agents)",
-      "Atlassian Rovo",
-      "MCP",
-      "Jira",
-      "Confluence",
-      "SharePoint",
-      "Outlook (COM)",
-      "Playwright (TypeScript)",
-      "Atlassian REST API",
-    ],
-    diagram: pdlcDiagram,
+    stack: ["Kafka", ".NET 8 / C#", "Node.js", "gRPC", "SignalR", "React / Redux / TypeScript", "Redis", "Keycloak", "Prometheus"],
+    diagram: alertsDiagram,
+    nudge: "kafka",
+    retryDemo: true,
   },
   {
     slug: "production-rag",
@@ -392,43 +450,18 @@ export const workProjects: WorkProject[] = [
     variants: { cloud: ragDiagram("cloud"), airgap: ragDiagram("airgap") },
   },
   {
-    slug: "realtime-alerts",
-    title: "Real-Time Alert Pipeline",
-    short: "Real-Time Alerts",
-    kicker: "Work · Production · Team platform",
-    oneLiner:
-      "Fault-tolerant event streaming that delivers clinical alerts to web and mobile within 3 seconds worst case, with ~40% fewer failed or stuck message deliveries.",
-    role: "Built with the team; I owned 4 of the platform's 15+ services end to end. Two at its core: the API gateway and the user and organisation service. Two features: the clinical-notifications service that publishes alert events to Kafka, and a Node.js live-monitoring service that pushes real-time updates to the web dashboard and mobile app.",
-    context:
-      "The platform's 15+ services talk over Kafka, and clinical alerts have to reach web and mobile clients quickly and reliably.",
-    problem:
-      "Deliveries could fail or get stuck in queues, and releases couldn't be allowed to interrupt the alert path.",
-    metrics: [
-      { value: "~40%", label: "fewer failed / stuck deliveries" },
-      { value: "≤3 s", label: "alert delivery", detail: "Worst case, not average" },
-      { value: "Zero", label: "downtime during updates", detail: "Service updates keep the pipeline live" },
-    ],
-    hardParts: [
-      { title: "Failures without losing alerts", body: "Failed consumers retry, and queue diagnostics flag stuck messages." },
-      { title: "A hard latency ceiling", body: "3 seconds is the maximum delay to web and mobile clients, not an average." },
-      { title: "Releasing without going dark", body: "Zero-downtime service updates keep the pipeline live during releases." },
-    ],
-    stack: ["Kafka", ".NET 8 / C#", "Node.js", "gRPC", "SignalR", "React / Redux / TypeScript", "Prometheus"],
-    diagram: alertsDiagram,
-  },
-  {
     slug: "installer-platform",
     title: "On-Prem Installer & Orchestration Platform",
     short: "On-Prem Installer",
     kicker: "Work · Production · Sole owner",
     oneLiner:
-      "A .NET 8 installer that deploys and configures all 15+ services on hospital servers, and cut deployment time by 67% (about 2 hours → 40 minutes) across 50+ hospital networks.",
+      "A .NET 8 installer that deploys and configures all 15+ services on hospital servers, and cut deployment time by 67% (about 2 hours → 40 minutes) across 50+ healthcare networks.",
     role: "Sole owner. I designed and built it, from the prerequisite checks and staged, resumable install to the health checks that confirm every service is up.",
     context: "Every hospital site runs the platform's 15+ services on its own on-prem servers.",
     problem: "On-prem sites are slow, inconsistent and sometimes get interrupted mid-install, and manual installs took hours.",
     metrics: [
       { value: "67%", label: "faster deployments", detail: "About 2 h → 40 min" },
-      { value: "50+", label: "hospital networks", detail: "Rolled out" },
+      { value: "50+", label: "healthcare networks", detail: "Rolled out" },
       { value: "15+", label: "services per install" },
     ],
     hardParts: [
@@ -445,9 +478,92 @@ export const workProjects: WorkProject[] = [
       title: "Deployment time",
       before: { label: "Before", value: 120, display: "~2 h" },
       after: { label: "After", value: 40, display: "40 min" },
-      delta: "67% faster, across 50+ hospital networks",
+      delta: "67% faster, across 50+ healthcare networks",
     },
+  },
+  {
+    slug: "agentic-pdlc",
+    title: "Agentic PDLC Workflow",
+    short: "Agentic PDLC",
+    kicker: "Work · AI agents",
+    oneLiner:
+      "A human-in-the-loop agent pipeline that takes a product release from requirements to tested code. Agents in GitHub Copilot and Atlassian Rovo are wired into Jira, Confluence, GitHub, SharePoint and Outlook.",
+    role: "Designed, built, managed and maintained it end to end. Built for cross-domain reuse so other teams can adopt it and log their own savings.",
+    context:
+      "A product release moves through requirements, development and testing, and the material for each step lives in different tools: SharePoint, Confluence, Jira, GitHub and Outlook.",
+    problem:
+      "Each hand-off (brief → requirements → stories → code → tests) was manual. The goal was to let agents do the drafting while a human stays in control of every artifact.",
+    metrics: [
+      { value: "~$6K", label: "saved in one release", detail: "Initial effort estimate vs. the actual, earlier delivery" },
+      { value: "24", label: "stories generated", detail: "Plus a detailed MRS and 3 epics" },
+      { value: "60+", label: "test cases generated" },
+      { value: "$24K+", label: "per year", detail: "Across ~4 lite releases a year", projected: true },
+    ],
+    badges: ["Adopted by multiple teams"],
+    hardParts: [
+      {
+        title: "Connecting five separate tools",
+        body: "MCP and standard APIs link Jira, Confluence, GitHub, SharePoint and Outlook, so teams keep working in the tools they already use.",
+      },
+      { title: "Keeping humans in control", body: "An approval gate after every generated artifact." },
+      { title: "Consistent agent output", body: "Custom instructions and skills encode the team's conventions." },
+      { title: "Traceability", body: "Requirement → story → PR → test case, all linked in Jira." },
+      { title: "Reusability", body: "Any team can run its own releases through it." },
+    ],
+    stack: [
+      "GitHub Copilot (agents, skills, custom instructions)",
+      "Claude Sonnet / Opus (in Copilot + Rovo agents)",
+      "Atlassian Rovo",
+      "MCP",
+      "Jira",
+      "Confluence",
+      "SharePoint",
+      "Outlook",
+      "Playwright (TypeScript)",
+      "Atlassian REST API",
+    ],
+    diagram: pdlcDiagram,
   },
 ];
 
 export const getProject = (slug: string) => workProjects.find((p) => p.slug === slug);
+
+/* ── MongoDB → PostgreSQL (shown under the carousel; PROJECTS.md appendix C) ── */
+
+export const migration = {
+  eyebrow: "Also shipped",
+  title: "Moving the first 3 services from MongoDB to PostgreSQL",
+  role: "I redesigned the schemas and built the migration.",
+};
+
+export const migrationDiagram: DiagramSpec = {
+  summary:
+    "Database migration. Services ask a repository factory for data access. The factory first returns a MongoDB adapter. Schemas are redesigned for PostgreSQL, existing data is backfilled, and then the factory returns the PostgreSQL adapter instead, without changing the services.",
+  viewBox: "0 0 800 300",
+  nodeW: 146,
+  nodeH: 54,
+  nodes: [
+    { id: "svc", label: "3 services", sub: ".NET 8", kind: "service", x: 85, y: 150, note: "They ask for data and never know which database answers." },
+    { id: "factory", label: "Factory", sub: "picks adapter", kind: "gateway", x: 285, y: 150, note: "The factory pattern: one place decides which database adapter is used." },
+    { id: "ma", label: "Mongo", sub: "adapter", kind: "guard", x: 485, y: 45, note: "The old way in. Used until cutover." },
+    { id: "pa", label: "PostgreSQL", sub: "adapter", kind: "guard", x: 485, y: 255, note: "Same interface, new database." },
+    { id: "mongo", label: "MongoDB", sub: "documents", kind: "db", x: 710, y: 45, note: "The original store." },
+    { id: "fill", label: "Backfill", sub: "copies data", kind: "queue", x: 710, y: 150, note: "Moves existing data into the new schemas." },
+    { id: "pg", label: "PostgreSQL", sub: "new schemas", kind: "db", x: 710, y: 255, note: "Schemas redesigned for relational data." },
+  ],
+  edges: [
+    { from: "svc", to: "factory" },
+    { from: "factory", to: "ma" },
+    { from: "ma", to: "mongo" },
+    { from: "factory", to: "pa" },
+    { from: "pa", to: "pg" },
+    { from: "mongo", to: "fill" },
+    { from: "fill", to: "pg" },
+  ],
+  steps: [
+    { title: "Add a factory", body: "Services stop talking to MongoDB directly. A factory hands them the Mongo adapter, so nothing changes for them yet.", highlight: ["svc", "factory", "ma", "mongo", "svc->factory", "factory->ma", "ma->mongo"] },
+    { title: "Redesign", body: "Document shapes become proper tables, and a PostgreSQL adapter offers the same interface.", highlight: ["pa", "pg", "pa->pg"] },
+    { title: "Backfill", body: "Existing data is copied into the new schemas.", highlight: ["mongo", "fill", "pg", "mongo->fill", "fill->pg"] },
+    { title: "Cut over", body: "The factory hands out the PostgreSQL adapter instead. The services' own code doesn't change.", highlight: ["svc", "factory", "pa", "pg", "svc->factory", "factory->pa", "pa->pg"] },
+  ],
+};
