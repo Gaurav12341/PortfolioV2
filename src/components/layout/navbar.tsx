@@ -191,11 +191,12 @@ const Navbar: React.FC = () => {
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
                       transition={{ duration: DURATION.fast, ease: EASE }}
-                      className="fixed inset-0 z-[60] flex flex-col bg-background px-6 pb-8 pt-5"
+                      data-lenis-prevent // scrolls on a phone held sideways, although Lenis is stopped (see collab-modal)
+                      className="fixed inset-0 z-[60] flex flex-col gap-8 overflow-y-auto overscroll-contain bg-background px-6 pb-8 pt-5"
                     >
                       <Dialog.Title className="sr-only">Menu</Dialog.Title>
 
-                      <div className="flex items-center justify-between">
+                      <div className="sticky -top-5 z-10 -mt-5 flex items-center justify-between bg-background pt-5">
                         <a href="#top" onClick={(e) => go(e, "#top")}>
                           <Logo withName />
                           <span className="sr-only">, back to top</span>
@@ -208,7 +209,7 @@ const Navbar: React.FC = () => {
                         </Dialog.Close>
                       </div>
 
-                      <ul className="mt-14 flex flex-col">
+                      <ul className="mt-6 flex flex-col">
                         {NAV_LINKS.map((link, i) => (
                           <motion.li
                             key={link.id}
