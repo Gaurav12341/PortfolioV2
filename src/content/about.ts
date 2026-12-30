@@ -9,9 +9,18 @@ export const aboutIntro = {
   kicker: "About Me",
   /** Rendered as: before + <em>emphasis</em> + after. */
   headline: { before: "I'd rather let the", emphasis: "work", after: "do the talking." },
-  line: "Two-plus years full-time at Honeywell, building backend systems, cloud platforms and the production AI/RAG systems that run on them. One rule throughout: ship something measurable, and defend it.",
-  disciplines: ["Backend", "Distributed Systems", "Cloud", "AI"],
-  status: "Open to Opportunities",
+} as const;
+
+/**
+ * The scroll sequence tells one real result: the first screen shows the
+ * problem (a timer climbing to `seconds`), the hand sign shatters it, and the
+ * portrait brings the same dashboard back, loading properly. Same dashboard
+ * figures as the timeline below. `spoken` is for screen readers only.
+ */
+export const sceneStory = {
+  seconds: 20,
+  problem: ["50,000 records.", "20 seconds.", "Everyone is waiting."],
+  fix: { from: "20 s", to: "<3 s", spoken: "The same 50,000-record dashboard now loads in under 3 seconds instead of 20." },
 } as const;
 
 export const about = {
@@ -20,7 +29,7 @@ export const about = {
   /** Short paragraphs, under 120 words in total. */
   story: [
     "I've spent 2+ years as a backend and AI engineer at Honeywell. Day to day, that means .NET microservices on Kafka, Kubernetes, PostgreSQL and Redis, running across 50+ healthcare networks, many of them on-prem.",
-    "Lately I build AI tools on top of that: a RAG assistant that ~150 field engineers use in production, an agent pipeline that takes a brief to tested code, and the evals that tell me whether any of it is right.",
+    "Lately I build AI tools on top of that: a RAG assistant that 150+ field engineers use in production, an agent pipeline that takes a brief to tested code, and the evals that tell me whether any of it is right.",
   ],
 
   /**
@@ -41,7 +50,7 @@ export const about = {
   /** CountUp animates the first number in `value`. */
   stats: [
     { value: "2+", unit: "yrs", label: "full-time on backend & AI" },
-    { value: "150", label: "field engineers on my production RAG" },
+    { value: "150+", label: "field engineers on my production RAG" },
     { from: "20s", value: "<3s", label: "dashboard queries, 50K records" },
     { value: "~$6K", label: "saved by the agentic PDLC pipeline in one release" },
   ],
@@ -161,7 +170,7 @@ export const timeline: Role[] = [
       {
         title: "AI",
         points: [
-          { figure: "150", text: "field engineers on a RAG assistant that runs in the cloud and air-gapped (Vertex AI / Gemini, Ollama, pgvector, FAISS, Chroma), answers in under 5 s" },
+          { figure: "150+", text: "field engineers on a RAG assistant that runs in the cloud and air-gapped (Vertex AI / Gemini, Ollama, pgvector, FAISS, Chroma), answers in under 5 s" },
           { text: "NL-to-SQL agent (Python, FastAPI, PostgreSQL, few-shot prompting) so non-technical users pull their own KPI reports" },
           { figure: "~$6K", text: "saved in one release by an agentic PDLC pipeline: requirements to Playwright-tested code, wired to Jira and GitHub over MCP, now used by several teams" },
         ],
@@ -177,7 +186,7 @@ export const timeline: Role[] = [
     groups: [
       {
         points: [
-          { figure: "1M+", text: "daily requests kept steady by tuning Dockerized services and Kubernetes scaling" },
+          { figure: "1M+", text: "requests in 20 minutes from 10,000 concurrent users, kept steady in an AKS load test by tuning Dockerized services and Kubernetes scaling" },
           { figure: "5+", text: "microservices brought under Prometheus monitoring, plus incident resolution on them" },
           { text: "GitHub Actions CI/CD for the same services" },
         ],
@@ -197,7 +206,7 @@ export const timeline: Role[] = [
     when: "2020 - 2024",
     org: "SRM Institute of Science & Technology",
     role: "B.Tech, Computer Science & Engineering",
-    body: "Software Engineering specialisation. CGPA 9.44 / 10.",
+    body: "Software Engineering specialisation. CGPA 9.41 / 10.",
     groups: [],
     stack: [],
   },

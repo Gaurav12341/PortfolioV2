@@ -17,6 +17,6 @@ export default function OpengraphImage() {
     uppercase: true,
     lead: "Backend & AI Engineer",
     sub: "Distributed systems and RAG pipelines that stay up under real load.",
-    chips: ["67% faster deploys", "~150 engineers on my RAG", "SupportRAG 57.5→82.5%"],
+    chips: ["67% faster deploys", "150+ engineers on my RAG", "SupportRAG 78.9% on holdout"],
   });
 }

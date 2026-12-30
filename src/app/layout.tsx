@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { AppToaster } from "@/components/common/app-toaster";
 import FooterSection from "@/components/layout/footer";
 import Navbar from "@/components/layout/navbar";
+import { PhoneActions } from "@/components/layout/phone-actions";
 import StructuredData from "@/components/common/structured-data";
 import Analytics from "@/components/common/analytics";
 import ConsoleLog from "@/components/common/console-log";
@@ -113,6 +114,7 @@ export default function RootLayout({
             <Navbar />
             <main id="main">{children}</main>
             <FooterSection />
+            <PhoneActions />
           </LenisWrapper>
           <AppToaster />
           <Analytics />

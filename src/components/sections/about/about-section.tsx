@@ -1,6 +1,7 @@
 import { CountUp, Reveal, RevealItem } from "@/components/motion";
 import { about } from "@/content/about";
 import { AboutDepth } from "./about-depth";
+import { RecognitionList } from "./recognition-list";
 import { StackBand } from "./stack-band";
 
 /**
@@ -15,7 +16,7 @@ export default function AboutSection() {
     <div className="relative w-full pb-8 md:pb-12">
       <AboutDepth />
 
-      <div className="container-page mt-16 md:mt-24">
+      <div className="container-page mt-8 md:mt-24">
         {/* Story + numbers */}
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-7">
@@ -38,7 +39,7 @@ export default function AboutSection() {
           <Reveal
             as="ul"
             stagger={0.07}
-            className="grid grid-cols-2 gap-x-6 gap-y-8 self-start border-t border-line pt-8 lg:col-span-5 lg:mt-1.5"
+            className="grid grid-cols-2 gap-x-6 gap-y-6 self-start border-t border-line pt-6 md:gap-y-8 md:pt-8 lg:col-span-5 lg:mt-1.5"
           >
             {a.stats.map((s) => (
               <RevealItem as="li" key={s.label}>
@@ -58,7 +59,7 @@ export default function AboutSection() {
         </div>
 
         {/* Principles + recognition */}
-        <div className="mt-20 grid grid-cols-1 gap-14 lg:grid-cols-12 lg:gap-16">
+        <div className="mt-12 grid grid-cols-1 gap-10 md:mt-20 md:gap-14 lg:grid-cols-12 lg:gap-16">
           <Reveal className="lg:col-span-7">
             <h3 className="text-h3 font-semibold">How I work</h3>
             <ol className="mt-5 divide-y divide-line border-y border-line">
@@ -73,16 +74,7 @@ export default function AboutSection() {
 
           <Reveal className="lg:col-span-5" delay={0.05}>
             <h3 className="text-h3 font-semibold">Recognition</h3>
-            <ul className="mt-5 flex flex-wrap gap-2">
-              {a.recognition.map((r) => (
-                <li
-                  key={r}
-                  className="rounded-xl border border-line bg-surface-solid/70 px-3.5 py-1.5 text-sm text-foreground"
-                >
-                  {r}
-                </li>
-              ))}
-            </ul>
+            <RecognitionList items={a.recognition} />
             <p className="mt-8 text-sm leading-relaxed text-muted-foreground">{a.offKeyboard}</p>
           </Reveal>
         </div>

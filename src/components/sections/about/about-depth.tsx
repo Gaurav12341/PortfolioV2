@@ -203,7 +203,8 @@ function StandeeSlices({ amount }: { amount: MotionValue<number> }) {
  * open the pointer orbits the stack. Esc or the button puts it back.
  *
  * Desktop: the stage sticks for ~70vh while the subject pushes in. Phones get
- * a shorter stick, no pointer motion, and the headline below the figure.
+ * a stage that fills ~90% of the screen and doesn't stick, no pointer motion,
+ * and the headline below the figure, its first lines peeking in at the bottom.
  * Reduced motion: one static frame, no sticking, flex mode switches instantly.
  * Motion values only, so nothing re-renders while it moves.
  */
@@ -222,8 +223,10 @@ export function AboutDepth() {
   const stageInView = useInView(stageRef, { margin: "100px" });
 
   /* scroll: 0 when the stage pins, 1 when it releases */
-  const { scrollYProgress } = useScroll({ target: wrapRef, offset: ["start start", "end end"] });
-  const nameScrollY = useTransform(scrollYProgress, [0, 1], [0, -60]);
+  /** Phones: a shorter stage that scrolls normally, so its drift spans the time it's on screen. */
+  const [phone, setPhone] = useState(false);
+  const { scrollYProgress } = useScroll({ target: wrapRef, offset: phone ? ["start 40%", "end 10%"] : ["start start", "end end"] });
+  const nameScrollY = useTransform(scrollYProgress, (p) => p * (phone ? -24 : -60));
   const fgScrollY = useTransform(scrollYProgress, [0, 1], [0, 40]);
   const zoom = useTransform(scrollYProgress, [0, 1], [1, d.zoom]);
 
@@ -247,7 +250,10 @@ export function AboutDepth() {
   const narrow = useMotionValue(0);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
-    const update = () => narrow.set(mq.matches ? 1 : 0);
+    const update = () => {
+      narrow.set(mq.matches ? 1 : 0);
+      setPhone(mq.matches);
+    };
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
@@ -354,10 +360,11 @@ export function AboutDepth() {
 
   return (
     <>
-      <div ref={wrapRef} className={reduce ? "relative" : "relative h-[125svh] md:h-[170svh]"}>
+      <div ref={wrapRef} className={reduce ? "relative" : "relative md:h-[170svh]"}>
         <div
           ref={stageRef}
-          className={`${reduce ? "relative" : "sticky top-0"} h-[92svh] w-full overflow-hidden md:h-svh`}
+          data-full-stage // phone-actions.tsx keeps its floating bar off this
+          className={`${reduce ? "relative" : "relative md:sticky md:top-0"} h-[max(91svh,24rem)] w-full overflow-hidden md:h-svh`}
           style={{ perspective: 1400 }}
         >
           <motion.div
@@ -423,7 +430,7 @@ export function AboutDepth() {
                     // ~34 KB on phones; low priority so it never competes with the hero.
                     fetchPriority="low"
                     decoding="async"
-                    className="block h-[80svh] w-auto drop-shadow-[0_30px_40px_rgb(60_10_30/0.25)] md:h-[92svh]"
+                    className="block h-[min(max(82svh,20rem),91svh-4.75rem,172vw)] w-auto drop-shadow-[0_30px_40px_rgb(60_10_30/0.25)] md:h-[92svh]"
                   />
                   </picture>
                 </motion.div>
@@ -471,15 +478,20 @@ export function AboutDepth() {
             {tilting && <p className="md:hidden">tilt your phone to orbit</p>}
           </motion.div>
 
-          <div className="group absolute right-6 top-[4.75rem] z-10 md:right-10 md:top-20">
+          <div className="group absolute right-4 top-[4.75rem] z-10 md:right-10 md:top-20">
             <button
               type="button"
               onClick={() => {
-                if (!flex) askGyro(); // must run inside the tap for iOS
+                if (!flex) {
+                  askGyro(); // must run inside the tap for iOS
+                  // phones: line the stage up with the screen, so every layer has room
+                  const top = stageRef.current?.getBoundingClientRect().top ?? 0;
+                  if (phone && Math.abs(top) > 8) window.scrollBy({ top, behavior: reduce ? "auto" : "smooth" });
+                }
                 setFlex((f) => !f);
               }}
               aria-pressed={flex}
-              className="relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-line-strong bg-surface-solid/80 px-4 py-2 text-sm font-medium text-foreground shadow-[0_6px_20px_-10px_rgb(225_29_72/0.5)] backdrop-blur transition-[transform,color,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-brand hover:text-brand-fg hover:shadow-[0_12px_28px_-10px_rgb(225_29_72/0.7)] focus-visible:text-brand-fg active:translate-y-0 active:scale-[0.97]"
+              className="relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-line-strong bg-surface-solid/80 px-4 py-2 text-sm font-medium text-foreground max-md:min-h-11 shadow-[0_6px_20px_-10px_rgb(225_29_72/0.5)] backdrop-blur transition-[transform,color,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-brand hover:text-brand-fg hover:shadow-[0_12px_28px_-10px_rgb(225_29_72/0.7)] focus-visible:text-brand-fg active:translate-y-0 active:scale-[0.97]"
             >
               {/* fill sweeps in from the left on hover */}
               <span
@@ -517,7 +529,7 @@ export function AboutDepth() {
       </div>
 
       {/* Phones: headline under the figure, where it stays readable */}
-      <div className="container-page mt-10 md:hidden">
+      <div className="container-page mt-8 md:hidden">
         <SplitText as="h2" text={about.headline} className="text-h2 font-semibold text-balance" />
         <p className="mt-3 font-mono text-xs text-muted-foreground">
           {d.caption[0]}. {d.caption[1]}.

@@ -20,9 +20,12 @@ export const introBootScript = `(function(){try{var d=document.documentElement;i
 /** Mounts the Preloader for the first visit of a session and releases the page after. */
 export function IntroGate() {
   const [show, setShow] = useState(true);
+  /** Skipped visits unmount at once: an exit animation would keep the loader
+      running, and its release() would reset the visitor's scroll position. */
+  const [skipped, setSkipped] = useState(false);
 
   useEffect(() => {
-    if (document.documentElement.dataset.intro === "skip") setShow(false);
+    if (document.documentElement.dataset.intro === "skip") setSkipped(true);
     else getLenis()?.stop();
   }, []);
 
@@ -34,11 +37,13 @@ export function IntroGate() {
     } catch {
       /* private mode */
     }
-    window.scrollTo(0, 0);
+    // a deep link (/#work) has already put the page on its section
+    if (!window.location.hash) window.scrollTo(0, 0);
     getLenis()?.start();
   }, []);
 
   const done = useCallback(() => setShow(false), []);
 
+  if (skipped) return null;
   return <AnimatePresence>{show && <Preloader onExitStart={release} onComplete={done} />}</AnimatePresence>;
 }

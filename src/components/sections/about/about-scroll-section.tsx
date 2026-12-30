@@ -5,7 +5,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { sequence, type SequenceTier } from "@/content/sequence";
-import { aboutIntro } from "@/content/about";
+import { aboutIntro, sceneStory } from "@/content/about";
+import { FixedDashboard, record, StuckDashboard } from "./scene-dashboard";
 import { Sparkle } from "@/components/common/sparkle";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
 import { getLenis, scrollGateAt, scrollToTarget, setScrollGate } from "@/lib/scroll";
@@ -41,6 +42,24 @@ function pickTier(): { tier: SequenceTier; fourK: boolean } {
   const need = Math.max(W, (H * 16) / 9) * dpr;
   return { tier: need <= sequence.tierMaxPx.d ? "d" : "xl", fourK: need > sequence.tierMaxPx.xl };
 }
+
+/**
+ * The problem timer breaks into these pieces: triangles fanned out from an
+ * off-centre hit point, as clip-paths (%), each with the way it flies.
+ */
+const HIT = [58, 46] as const;
+const RIM = [[0, 0], [28, 0], [55, 0], [82, 0], [100, 0], [100, 55], [100, 100], [70, 100], [40, 100], [12, 100], [0, 100], [0, 48]] as const;
+const SHARDS = RIM.map((a, i) => {
+  const b = RIM[(i + 1) % RIM.length];
+  const dx = (a[0] + b[0]) / 2 - HIT[0];
+  const dy = (a[1] + b[1]) / 2 - HIT[1];
+  return {
+    clip: `polygon(${HIT[0]}% ${HIT[1]}%, ${a[0]}% ${a[1]}%, ${b[0]}% ${b[1]}%)`,
+    x: dx * (2.1 + (i % 3) * 0.5),
+    y: dy * (1.5 + (i % 2) * 0.6) + 30,
+    rotate: (i % 2 ? 1 : -1) * (40 + ((i * 37) % 70)),
+  };
+});
 
 /** Quadratic ease-out, matching the pan in scripts/make-pan-frames.cjs. */
 const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
@@ -116,6 +135,11 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, H: number, k: 
  *                  last frame), slow push-in + parallax (scroll and pointer),
  *                  the about intro fades in, then the pin releases.
  *
+ * The scene tells one real result (content/about.ts → sceneStory). While the
+ * first screen shows, a timer climbs to 20 s: the problem. The hand sign
+ * shatters it. Once the portrait is in, it counts down to "<3 s": the fix.
+ * Rewinding puts the pieces back together.
+ *
  * A scroll gate holds the visitor at the end of the pin until the clip and
  * the intro have fully played, so a fast flick can't skip them. The "Keep
  * scrolling" hint shows whenever the clip isn't playing: before it, and
@@ -141,6 +165,9 @@ export default function AboutScrollSection() {
   const textRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
+  const problemRef = useRef<HTMLDivElement>(null);
+  const fixRef = useRef<HTMLSpanElement>(null);
+  const fixedRef = useRef<HTMLDivElement>(null);
   const framesRef = useRef<(HTMLImageElement | undefined)[]>([]);
   const currentRef = useRef(0);
   /**
@@ -350,10 +377,189 @@ export default function AboutScrollSection() {
         }
       };
 
+      /* Problem: the timer climbs while the first screen shows, then shatters
+         on the seal. Text is written straight to the DOM, so nothing re-renders. */
+      const problem = problemRef.current;
+      const digits = problem ? [...problem.querySelectorAll<HTMLElement>("[data-digits]")] : [];
+      const bar = problem?.querySelector<HTMLElement>("[data-bar]") ?? null;
+      const status = problem?.querySelector<HTMLElement>("[data-status]") ?? null;
+      const dash = problem?.firstElementChild ?? null;
+      const CLIMB_S = 2.4;
+      let climbed = 0;
+      let shownSecs = "";
+      let shattered = false;
+      // the skeleton shimmers from the moment it is on screen and keeps going at 20 s: that is
+      // what stuck looks like. Only the shatter ends it.
+      const syncLive = (onScreen: boolean) => dash?.toggleAttribute("data-live", onScreen && !shattered);
+      const setTimer = (s: number) => {
+        const text = `${s.toFixed(1)} s`;
+        if (text === shownSecs) return;
+        shownSecs = text;
+        digits.forEach((el) => (el.textContent = text));
+        // judged on the shown text: 19.96 already reads "20.0 s" and nothing updates after it
+        const t = Number.parseFloat(text) / sceneStory.seconds;
+        const stuck = t >= 1;
+        // the bar races ahead, then never quite gets there
+        if (bar) bar.style.transform = `scaleX(${0.92 * (1 - (1 - t) ** 3)})`;
+        if (status) {
+          status.textContent = stuck ? "still loading" : "loading";
+          status.style.color = stuck ? "#fb3b64" : ""; // the dark theme's accent: this box is dark in both themes, and the text is small
+        }
+      };
+      const climb = (dt: number) => {
+        const top = st.start - window.scrollY;
+        syncLive(top <= window.innerHeight * 0.95);
+        if (top > window.innerHeight * 0.95) climbed = 0; // off screen again: start over next time
+        else if (top < window.innerHeight * 0.45) climbed = Math.min(CLIMB_S, climbed + dt);
+        setTimer((climbed / CLIMB_S) * sceneStory.seconds);
+      };
+      const shatter = gsap.timeline({ paused: true });
+      if (problem) {
+        shatter
+          .set(problem.querySelector("[data-solid]"), { opacity: 0 }, 0)
+          .set(problem.querySelectorAll("[data-shard]"), { opacity: 1 }, 0)
+          .to(problem.querySelectorAll("[data-panel]"), { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
+        problem.querySelectorAll("[data-shard]").forEach((el, i) => {
+          const s = SHARDS[i];
+          shatter
+            .to(el, { x: s.x, y: s.y, rotation: s.rotate, scale: 0.7, duration: 0.8, ease: "power3.out" }, 0)
+            .to(el, { opacity: 0, duration: 0.45, ease: "power1.in" }, 0.35);
+        });
+        // the dashboard goes with it: every tile, bar and row is thrown outwards from the timer
+        const bits = [...problem.querySelectorAll<HTMLElement>("[data-bit]")];
+        const away = (el: Element, axis: "x" | "y") => {
+          const box = problem.getBoundingClientRect();
+          const b = el.getBoundingClientRect();
+          return axis === "x" ? b.left + b.width / 2 - (box.left + box.width / 2) : b.top + b.height / 2 - (box.top + box.height / 2);
+        };
+        shatter
+          .to(
+            bits,
+            {
+              x: (i, el) => away(el, "x") * (0.5 + (i % 4) * 0.2),
+              y: (i, el) => away(el, "y") * (0.8 + (i % 3) * 0.4) + 24,
+              rotation: (i) => (i % 2 ? 1 : -1) * (12 + ((i * 29) % 50)),
+              duration: 0.75,
+              ease: "power3.out",
+            },
+            0,
+          )
+          .to(bits, { opacity: 0, duration: 0.4, ease: "power1.in" }, 0.2);
+      }
+      const syncShatter = (i: number, playing: boolean) => {
+        const want = i >= seal.frame;
+        if (want === shattered) return;
+        shattered = want;
+        syncLive(true);
+        if (want) {
+          climbed = CLIMB_S;
+          setTimer(sceneStory.seconds);
+          if (playing) shatter.play(0);
+          else shatter.progress(1).pause();
+        } else shatter.timeScale(1.6).reverse();
+        if (want) shatter.timeScale(1);
+      };
+
+      /* Fix: the same window starts out as the same skeleton, the time runs down from 20 s and
+         everything loads. Then the records keep coming for as long as it is on screen. */
+      const fixEl = fixRef.current;
+      const fixed = fixedRef.current;
+      const land = gsap.timeline({ paused: true });
+      let landed = false;
+      let streamRows = (_dt: number) => {};
+      let resetFix = () => {};
+      if (fixEl && fixed) {
+        const $ = gsap.utils.selector(fixed);
+        const win = fixed.firstElementChild!;
+        const say = $("[data-status]")[0];
+        const counts = $("[data-count]").map((el) => ({ el, to: Number(el.dataset.count), v: 0 }));
+        const secs = { v: sceneStory.seconds as number };
+        const LOADED = 0.75;
+
+        const list = $("[data-records]")[0];
+        const rows = $("[data-row]");
+        let first = 1;
+        let clock = 0;
+        const fillRows = () =>
+          rows.forEach((row, i) => {
+            const r = record(first + i);
+            row.querySelector<HTMLElement>("[data-id]")!.textContent = r.id;
+            row.querySelector<HTMLElement>("[data-name]")!.style.width = r.width;
+          });
+        streamRows = (dt) => {
+          if (!landed || land.progress() < 1) return;
+          clock += dt;
+          if (clock < 1.1) return;
+          clock = 0;
+          gsap.to(list, {
+            yPercent: -100 / rows.length,
+            duration: 0.45,
+            ease: "power2.inOut",
+            onComplete: () => {
+              first += 1;
+              fillRows();
+              gsap.set(list, { yPercent: 0 });
+            },
+          });
+        };
+        resetFix = () => {
+          gsap.killTweensOf(list);
+          gsap.set(list, { yPercent: 0 });
+          first = 1;
+          clock = 0;
+          fillRows();
+          fixEl.textContent = `${sceneStory.seconds.toFixed(1)} s`;
+          say.textContent = "loading";
+          counts.forEach((c) => (c.el.textContent = "0"));
+          win.toggleAttribute("data-live", true);
+        };
+
+        land
+          .to(secs, { v: 3, duration: LOADED, ease: "power3.inOut", onUpdate: () => void (fixEl.textContent = `${secs.v.toFixed(1)} s`) }, 0)
+          .fromTo($("[data-load]"), { scaleX: 0 }, { scaleX: 1, duration: LOADED, ease: "power2.inOut" }, 0)
+          .fromTo($("[data-load]"), { opacity: 1 }, { opacity: 0, duration: 0.4 }, LOADED + 0.15)
+          .call(
+            () => {
+              fixEl.textContent = sceneStory.fix.to;
+              say.textContent = "loaded";
+              win.toggleAttribute("data-live", false);
+            },
+            undefined,
+            LOADED,
+          )
+          .fromTo(fixEl, { scale: 1.3 }, { scale: 1, duration: 0.45, ease: "back.out(2.2)", immediateRender: false }, LOADED)
+          .fromTo($("[data-spin]"), { opacity: 1 }, { opacity: 0, duration: 0.15 }, LOADED)
+          .fromTo($("[data-check]"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.4, ease: "back.out(2.2)" }, LOADED)
+          .fromTo($("[data-sk]"), { opacity: 1 }, { opacity: 0, duration: 0.3, stagger: 0.02, ease: "power1.out" }, LOADED)
+          .fromTo($("[data-in]"), { opacity: 0, y: 5 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.04, ease: "power2.out" }, LOADED)
+          .fromTo($("[data-up]"), { scaleY: 0 }, { scaleY: 1, duration: 0.6, stagger: 0.045, ease: "power3.out" }, LOADED + 0.05)
+          .fromTo($("[data-spark]"), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.8, ease: "power2.inOut" }, LOADED + 0.1)
+          .fromTo($("[data-dot]"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.3, ease: "back.out(2.2)" }, LOADED + 0.8)
+          .fromTo(rows, { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 0.35, stagger: 0.07, ease: "power2.out" }, LOADED + 0.1);
+        counts.forEach((c) =>
+          land.to(
+            c,
+            { v: c.to, duration: 1.1, ease: "power2.out", onUpdate: () => void (c.el.textContent = Math.round(c.v).toLocaleString("en-US")) },
+            LOADED + 0.05,
+          ),
+        );
+        resetFix();
+      }
+      const syncFix = (p: number) => {
+        // starts once the window is part-way in, and only rewinds when it is out of sight again
+        const want = landed ? p > introStart + 0.04 : p > introStart + 0.09;
+        if (want === landed) return;
+        landed = want;
+        if (!want) land.pause(0);
+        resetFix();
+        if (want) land.restart();
+      };
+
       const showFrame = (i: number) => {
         const prev = currentRef.current;
         if (i === prev) return;
         currentRef.current = i;
+        syncShatter(i, forward && i - prev <= 3);
         draw(i);
         setPortrait(i);
         // only while actually playing (not a jump, e.g. reloading mid-page)
@@ -363,7 +569,8 @@ export default function AboutScrollSection() {
 
       /* The navbar leaves once the fingers rise (turning to ash when the clip
          plays through that frame, sliding up otherwise, e.g. re-entering from
-         below) and comes back once the portrait scrolls away or the clip rewinds. */
+         below). It gathers back out of the ash when the clip rewinds, and slides in
+         once the portrait has scrolled away. */
       const navOutFrame = sequence.effects.navOut.frame;
       let navCrossed = false;
       let navHidden = false;
@@ -375,7 +582,9 @@ export default function AboutScrollSection() {
         const want = inView && currentRef.current >= navOutFrame;
         if (want !== navHidden) {
           navHidden = want;
-          setNavHidden(want, navCrossed ? "dissolve" : "slide");
+          // scrolling back up rewinds the ash too; leaving downwards just slides it in
+          const back = !want && y < st.end;
+          setNavHidden(want, navCrossed || back ? "dissolve" : "slide");
         }
         navCrossed = false;
       };
@@ -418,8 +627,8 @@ export default function AboutScrollSection() {
         tl.fromTo(
           lines,
           { opacity: 0, y: 16 },
-          // total stagger is capped so the timeline still ends at 1 (introStart + 0.1 + 0.1)
-          { opacity: 1, y: 0, duration: 0.1, stagger: { amount: 1 - introStart - 0.1 }, ease: "power2.out" },
+          // kicker, then the window right behind it, then the headline once it has had time to load
+          { opacity: 1, y: 0, duration: 0.1, stagger: (i) => [0, 0.05, 0.3][i] ?? 0.3, ease: "power2.out" },
           introStart,
         );
       }
@@ -485,6 +694,9 @@ export default function AboutScrollSection() {
         showFrame(forward ? Math.floor(f) : Math.ceil(f));
         syncHint();
         syncNav();
+        if (!shattered) climb(dt);
+        syncFix(cur);
+        if (window.scrollY < st.end + window.innerHeight) streamRows(dt);
 
         // Handoff: the pan has just eased to a stop, so the push-in starts
         // from rest and accelerates (ease-in on its speed) rather than
@@ -645,6 +857,28 @@ export default function AboutScrollSection() {
         </div>
       )}
 
+      {/* The problem: a dashboard stuck loading, its timer climbing until the hand sign shatters it.
+          Phones and tablets: above the hand. Wide screens: left, where the fix lands. */}
+      {!reduce && (
+        <div
+          ref={problemRef}
+          className="pointer-events-none absolute inset-x-4 top-[5.25rem] sm:left-1/2 sm:right-auto sm:w-[23rem] sm:-translate-x-1/2 sideways:left-6 sideways:w-[19rem] sideways:translate-x-0 lg:left-[3.75vw] lg:top-1/2 lg:w-[max(24vw,20rem)] lg:-translate-y-1/2 lg:translate-x-0"
+        >
+          <StuckDashboard
+            timer={
+              <p className="relative w-fit font-mono text-[2.75rem] font-semibold leading-none tracking-tight text-brand tabular-nums short:text-4xl lg:text-[max(3.5vw,3.25rem)]">
+                <span data-solid data-digits className="block whitespace-nowrap">0.0 s</span>
+                {SHARDS.map((s) => (
+                  <span key={s.clip} data-shard data-digits className="absolute inset-0 whitespace-nowrap" style={{ clipPath: s.clip, opacity: 0 }}>
+                    0.0 s
+                  </span>
+                ))}
+              </p>
+            }
+          />
+        </div>
+      )}
+
       {/* Portrait: takes over from the canvas on the last frame (static under reduced motion) */}
       <div ref={portraitRef} className="absolute inset-0" style={reduce ? undefined : { visibility: "hidden" }}>
         <div ref={pushRef} className="absolute inset-0 will-change-transform">
@@ -699,62 +933,46 @@ export default function AboutScrollSection() {
             e.preventDefault();
             scrollToTarget("#work");
           }}
-          className="group absolute bottom-7 right-4 z-10 inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/45 px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.22em] text-white/75 transition-colors hover:border-brand/70 hover:text-white focus-visible:border-brand focus-visible:text-white short:bottom-3 md:bottom-8 md:right-8"
+          className="group absolute bottom-7 right-4 z-10 inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/45 px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.22em] text-white/75 max-md:min-h-11 transition-colors hover:border-brand/70 hover:text-white focus-visible:border-brand focus-visible:text-white short:bottom-3 md:bottom-8 md:right-8"
         >
           Skip to work
           <span aria-hidden className="transition-transform duration-300 group-hover:translate-y-0.5">↓</span>
         </a>
       )}
 
-      {/* About intro */}
-      {/* Phones: bottom, over the bottom shade. Desktop: matches the reference
-          layout, sized in vw so it holds its proportions at any width: bracket
-          box from 3.75vw to ~32vw, vertically centred. */}
+      {/* About intro: the kicker, the same dashboard with its fix, and one line.
+          Phones: bottom, over the bottom shade. Desktop: left, vertically centred,
+          sized in vw so it holds its proportions at any width. */}
       <div ref={textRef} className="absolute inset-0 flex items-end md:items-center">
-        <div className="w-full px-4 pb-24 short:pb-[4.5rem] md:w-auto md:px-0 md:pb-0 md:pl-[3.75vw]">
-          <div className="relative max-w-xl p-6 short:px-5 short:py-4 md:w-[max(28.5vw,23rem)] md:max-w-none md:px-[max(2vw,1.5rem)] md:py-[max(2.1vw,1.5rem)]">
-            {/* Corner brackets */}
-            {(["left-0 top-0 border-l border-t", "right-0 top-0 border-r border-t", "bottom-0 left-0 border-b border-l", "bottom-0 right-0 border-b border-r"] as const).map(
-              (pos) => (
-                <span key={pos} data-line aria-hidden className={`absolute h-8 w-8 border-brand/60 ${pos}`} style={hidden} />
-              ),
-            )}
+        <div className="w-full px-4 pb-[6.75rem] short:pb-[5.75rem] sm:mx-auto sm:max-w-[27rem] md:mx-0 md:w-[max(27vw,23rem)] md:max-w-none md:px-0 md:pb-0 md:ml-[3.75vw] sideways:ml-6 sideways:w-[21rem]">
+          <p data-line className="mb-4 font-mono text-[11px] uppercase tracking-[0.3em] text-brand max-md:text-white short:mb-2.5 sideways:mb-2 md:mb-[1.2vw] md:text-[clamp(10px,0.6vw,13px)]" style={hidden}>
+            <span className="inline-flex items-center gap-[0.6em]"><Sparkle />{aboutIntro.kicker}<Sparkle /></span>
+          </p>
 
-            <p data-line className="mb-5 font-mono text-[11px] uppercase tracking-[0.3em] text-brand short:mb-2.5 md:mb-[1.2vw] md:text-[clamp(10px,0.6vw,13px)]" style={hidden}>
-              <span className="inline-flex items-center gap-[0.6em]"><Sparkle />{aboutIntro.kicker}<Sparkle /></span>
-            </p>
-
-            <h2 data-line className="mb-5 text-3xl font-bold leading-[1.08] text-white short:mb-3 short:text-[26px] sm:text-4xl md:mb-[1.3vw] md:leading-[1.02] md:text-[clamp(1.75rem,2.6vw,3.75rem)]" style={hidden}>
-              {/* Desktop: two fixed lines, as in the reference (headings use balanced wrapping otherwise) */}
-              <span className="md:block md:whitespace-nowrap">{aboutIntro.headline.before}</span>{" "}
-              <span className="md:block md:whitespace-nowrap">
-                <em className="font-normal text-brand" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-                  {aboutIntro.headline.emphasis}
-                </em>{" "}
-                {aboutIntro.headline.after}
-              </span>
-            </h2>
-
-            <p data-line className="mb-6 max-w-md text-sm leading-relaxed text-white/70 short:mb-3.5 short:text-[13px] sm:text-base md:mb-[1.5vw] md:max-w-[max(23vw,18rem)] md:leading-[1.55] md:text-[clamp(0.8125rem,0.82vw,1.15rem)]" style={hidden}>
-              {aboutIntro.line}
-            </p>
-
-            <div data-line aria-hidden className="mb-6 h-px w-24 bg-gradient-to-r from-brand to-transparent short:mb-3.5 md:mb-[1.4vw] md:w-[4.2vw]" style={hidden} />
-
-            <ul data-line className="mb-8 flex flex-wrap items-center gap-3 short:mb-4 md:mb-[1.6vw] md:gap-[0.6vw]" style={hidden}>
-              {aboutIntro.disciplines.map((d, i) => (
-                <li key={d} className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.2em] text-white/60 md:gap-[0.6vw] md:text-[clamp(9px,0.5vw,11px)]">
-                  {i !== 0 && <span aria-hidden className="h-1 w-1 rounded-full bg-brand" />}
-                  {d}
-                </li>
-              ))}
-            </ul>
-
-            <p data-line style={hidden}>
-              <span className="font-mono text-xs uppercase tracking-[0.25em] text-white md:text-[clamp(10px,0.56vw,12px)]">{aboutIntro.status}</span>{" "}
-              <Sparkle className="text-brand" />
-            </p>
+          <div ref={fixedRef} data-line style={hidden}>
+            <FixedDashboard
+              result={
+                <p className="flex items-baseline gap-3 font-mono font-semibold leading-none tracking-tight tabular-nums">
+                  <span className="text-lg text-white/60 line-through decoration-brand decoration-2">{sceneStory.fix.from}</span>
+                  <span ref={fixRef} className="inline-block origin-left whitespace-nowrap text-[2.5rem] text-brand short:text-3xl sideways:text-3xl md:text-[max(3.2vw,2.75rem)]">
+                    {sceneStory.fix.to}
+                  </span>
+                </p>
+              }
+            />
           </div>
+          <p className="sr-only">{sceneStory.fix.spoken}</p>
+
+          <h2 data-line className="mt-5 text-3xl font-bold leading-[1.08] text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.6)] short:mt-3 short:text-[26px] sideways:mt-3 sideways:text-2xl md:mt-[1.5vw] md:leading-[1.02] md:text-[clamp(1.75rem,2.6vw,3.75rem)]" style={hidden}>
+            {/* Desktop: two fixed lines (headings use balanced wrapping otherwise) */}
+            <span className="md:block md:whitespace-nowrap">{aboutIntro.headline.before}</span>{" "}
+            <span className="md:block md:whitespace-nowrap">
+              <em className="font-normal text-brand" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
+                {aboutIntro.headline.emphasis}
+              </em>{" "}
+              {aboutIntro.headline.after}
+            </span>
+          </h2>
         </div>
       </div>
     </section>

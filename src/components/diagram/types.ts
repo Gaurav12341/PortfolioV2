@@ -37,7 +37,7 @@ export type DiagramNode = {
 
 /**
  * Click a node to break it (diagrams whose nodes have `failure`).
- * `built`: SupportRAG already does the fix. `practice`: general best
+ * `built`: the project already does the fix. `practice`: general best
  * practice. `off`: a stage that was tried and switched off.
  */
 export type NodeFailure = {
@@ -45,6 +45,8 @@ export type NodeFailure = {
   /** Optional example of the bad output a user would see. */
   sample?: string;
   fix: string;
+  /** Shown instead of the "takes down N stages" count when nothing else goes dark. */
+  spread?: string;
   status: "built" | "practice" | "off";
 };
 
@@ -58,8 +60,8 @@ export type DiagramEdge = {
   /** Human approval gate on this hop (drawn as a badge at the midpoint). */
   gate?: boolean;
   muted?: boolean;
-  /** Draw this edge in one layout only (when the other has no clean route). */
-  only?: "desktop" | "mobile";
+  /** Supporting link (monitoring, cache, retry): a failure doesn't spread along it. */
+  soft?: boolean;
 };
 
 export type DiagramStep = {
@@ -82,13 +84,6 @@ export type DiagramLane = {
 /** Vertical "uplink" rails with packets flowing upward (e.g. a bus feeding lanes). */
 export type DiagramRails = { xs: number[]; from: number; to: number };
 
-export type DiagramLayout = {
-  viewBox: string;
-  /** Per-node position overrides for this layout. */
-  pos?: Record<string, [number, number]>;
-  nodeW?: number;
-};
-
 export type DiagramSpec = {
   /** One-sentence summary for aria-label. */
   summary: string;
@@ -100,13 +95,6 @@ export type DiagramSpec = {
   nodeH?: number;
   lanes?: DiagramLane[];
   rails?: DiagramRails;
-  /** Optional alternative layout used below the md breakpoint. */
-  mobile?: DiagramLayout;
-  /**
-   * Without a mobile layout, small screens scroll the diagram horizontally
-   * at this minimum width (px) instead of shrinking the text to nothing.
-   */
-  minWidth?: number;
 };
 
 export const edgeId = (e: Pick<DiagramEdge, "from" | "to">) => `${e.from}->${e.to}`;

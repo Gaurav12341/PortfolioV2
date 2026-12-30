@@ -21,6 +21,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
+import { ChartScroller, type ChartFocus } from "./chart-scroller";
 import { edgeId, type DiagramEdge, type DiagramNode, type DiagramSpec, type NodeKind } from "./types";
 
 /** Strong ease-out (animate skill). */
@@ -50,6 +51,8 @@ type Props = {
   mini?: boolean;
   /** Breakable node to point at (pulsing ring + "break me" tag) until the visitor breaks something. */
   nudge?: string;
+  /** Phones: the visitor swiped the chart sideways. */
+  onSwipe?: () => void;
 };
 
 type Placed = DiagramNode & { cx: number; cy: number; w: number };
@@ -64,16 +67,17 @@ type Placed = DiagramNode & { cx: number; cy: number; w: number };
  *   hidden tabs; removed under reduced motion.
  * - activeStep highlights that step's nodes/edges and dims the rest to 25%.
  * - Hover/tap a node for its note.
+ * - Phones scroll it sideways and follow the active step (chart-scroller.tsx).
  * - "Break it" (specs whose nodes carry `failure`): clicking a node cuts its
  *   power. It flickers, cracks, its two halves pull apart and it breathes a
  *   red glow; packets heading into it stall at its edge; the stages after it
  *   go dark one by one (red border, faded, faint slow packets), nearest first. A panel says what
  *   it does, what goes wrong and the fix. Click it again, press Esc or hit
  *   Repair: the lights come back on in the same order.
- * - a11y: role="img" + aria-label summary, plus a visually hidden ordered
+ * - a11y: role="img" ("group" when stages are buttons) + aria-label summary, plus a visually hidden ordered
  *   list of the steps and node notes. Breakable nodes are buttons.
  */
-export function ArchDiagram({ spec, activeStep = null, className, mini = false, nudge }: Props) {
+export function ArchDiagram({ spec, activeStep = null, className, mini = false, nudge, onSwipe }: Props) {
   const reduce = useReducedMotionSafe();
   const animated = !mini && !reduce;
   const breakable = !mini && spec.nodes.some((n) => n.failure);
@@ -81,7 +85,6 @@ export function ArchDiagram({ spec, activeStep = null, className, mini = false, 
   // A broken diagram shows the whole system, so the failure's reach is visible.
   const step = activeStep != null && !broken ? spec.steps[activeStep] : null;
   const lit = React.useMemo(() => new Set(step?.highlight ?? []), [step]);
-  const scrollRef = React.useRef<HTMLDivElement>(null);
 
   // Picking a step repairs the diagram.
   React.useEffect(() => setBroken(null), [activeStep]);
@@ -119,45 +122,62 @@ export function ArchDiagram({ spec, activeStep = null, className, mini = false, 
     return () => window.clearTimeout(t);
   }, [broken, hits, brokenNode]);
 
-  const svgProps = { spec, lit, step, animated, mini, broken, hits, restoring, onBreak: breakable ? toggle : undefined, reduce, nudgeId };
+  /** Node whose note was opened with a tap. */
+  const [tapped, setTapped] = React.useState<string | null>(null);
+  React.useEffect(() => setTapped(null), [activeStep, spec]);
 
-  // Small screens scroll wide diagrams horizontally: bring the active step's
-  // nodes into view when the step changes.
-  React.useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || !step || el.scrollWidth <= el.clientWidth + 4) return;
-    const xs = spec.nodes.filter((n) => lit.has(n.id)).map((n) => n.x);
-    if (!xs.length) return;
-    const vbW = Number(spec.viewBox.split(/\s+/)[2]);
-    const centre = ((Math.min(...xs) + Math.max(...xs)) / 2 / vbW) * el.scrollWidth;
-    el.scrollTo({ left: Math.max(0, centre - el.clientWidth / 2), behavior: reduce ? "auto" : "smooth" });
-  }, [step, lit, spec, reduce]);
+  /** What phones scroll to: a break and the stages it takes down, a tapped note, or the active step. */
+  const focus = React.useMemo<ChartFocus | null>(() => {
+    const spans = (ids: Iterable<string>, pad = 0) => {
+      const set = new Set(ids);
+      return spec.nodes
+        .filter((n) => set.has(n.id))
+        .map((n) => {
+          const half = (n.w ?? spec.nodeW ?? 170) / 2 + pad;
+          return { from: n.x - half, to: n.x + half };
+        });
+    };
+    if (broken) return { spans: spans([broken, ...hits.keys()]), pin: spans([broken])[0] };
+    if (tapped) return { spans: spans([tapped], 56) }; // room for its tooltip
+    if (!step) return null;
+    // a step lists its main stage first
+    const main = step.highlight.find((id) => spec.nodes.some((n) => n.id === id));
+    return main ? { spans: spans(lit), pin: spans([main])[0] } : null;
+  }, [spec, broken, hits, tapped, step, lit]);
+
+  /** Phones: once the break panel has opened, bring it up, but never push the broken stage under the navbar. */
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const showPanel = () => {
+    const panel = panelRef.current;
+    if (!panel || !broken || window.matchMedia("(min-width: 768px)").matches) return;
+    const node = panel.closest("[data-arch]")?.querySelector('[role="button"][aria-pressed="true"]');
+    const hidden = panel.getBoundingClientRect().bottom - (window.innerHeight - 84); // clear of the résumé bar
+    const room = (node?.getBoundingClientRect().top ?? 0) - 92;
+    const by = Math.min(hidden, room);
+    if (by > 8) window.scrollBy({ top: by, behavior: reduce ? "auto" : "smooth" });
+  };
 
   return (
-    <div className={cn("relative", className)}>
-      {spec.mobile ? (
-        <>
-          <DiagramSvg {...svgProps} layout="desktop" className="hidden md:block" />
-          <DiagramSvg {...svgProps} layout="mobile" className="md:hidden" panelInline />
-        </>
-      ) : (
-        <div
-          ref={scrollRef}
-          className={cn(spec.minWidth && !mini && "-mx-1 overflow-x-auto px-1 pb-2 md:mx-0 md:overflow-visible md:px-0 md:pb-0")}
-          data-no-swipe={spec.minWidth ? "" : undefined}
-        >
-          <div
-            className={spec.minWidth && !mini ? "min-w-[var(--diagram-min)] md:min-w-0" : undefined}
-            style={spec.minWidth && !mini ? ({ "--diagram-min": `${spec.minWidth}px` } as React.CSSProperties) : undefined}
-          >
-            <DiagramSvg {...svgProps} layout="desktop" />
-          </div>
-        </div>
-      )}
+    <div className={cn("relative", className)} data-arch>
+      <ChartScroller spec={spec} focus={focus} lit={lit} broken={broken} hits={hits} reduce={reduce} onSwipe={onSwipe}>
+        <DiagramSvg
+          spec={spec}
+          lit={lit}
+          step={step}
+          animated={animated}
+          mini={mini}
+          broken={broken}
+          hits={hits}
+          restoring={restoring}
+          onBreak={breakable ? toggle : undefined}
+          onTap={setTapped}
+          nudgeId={nudgeId}
+        />
+      </ChartScroller>
 
-      {/* Break panel under the diagram (phones show it beside the node instead) */}
+      {/* Break panel under the diagram */}
       {breakable && (
-        <div className={cn(spec.mobile && "hidden md:block")} aria-live="polite">
+        <div ref={panelRef} aria-live="polite">
           <AnimatePresence initial={false}>
             {brokenNode && (
               <motion.div
@@ -167,6 +187,7 @@ export function ArchDiagram({ spec, activeStep = null, className, mini = false, 
                 animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
                 exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
                 transition={{ duration: 0.3, ease: EASE_OUT }}
+                onAnimationComplete={showPanel}
               >
                 <BreakPanel node={brokenNode} reach={hits.size} onRepair={() => setBroken(null)} reduce={reduce} className="mt-5" />
               </motion.div>
@@ -202,7 +223,6 @@ export function ArchDiagram({ spec, activeStep = null, className, mini = false, 
 
 function DiagramSvg({
   spec,
-  layout,
   lit,
   step,
   animated,
@@ -211,13 +231,10 @@ function DiagramSvg({
   hits,
   restoring,
   onBreak,
-  reduce,
+  onTap,
   nudgeId = null,
-  panelInline = false,
-  className,
 }: {
   spec: DiagramSpec;
-  layout: "desktop" | "mobile";
   lit: Set<string>;
   step: DiagramSpec["steps"][number] | null;
   animated: boolean;
@@ -226,11 +243,9 @@ function DiagramSvg({
   hits: Map<string, number>;
   restoring: Map<string, number> | null;
   onBreak?: (id: string) => void;
-  reduce: boolean;
+  /** A node's note was opened (or closed: null) with a tap. */
+  onTap: (id: string | null) => void;
   nudgeId?: string | null;
-  /** Show the break panel over the diagram, next to the broken node (phones). */
-  panelInline?: boolean;
-  className?: string;
 }) {
   const svgRef = React.useRef<SVGSVGElement>(null);
   const wrapRef = React.useRef<HTMLDivElement>(null);
@@ -238,19 +253,15 @@ function DiagramSvg({
   const [paused, setPaused] = React.useState(false);
   const uid = React.useId().replace(/:/g, "");
 
-  const viewBox = layout === "mobile" && spec.mobile ? spec.mobile.viewBox : spec.viewBox;
-  const [, , vbW, vbH] = viewBox.split(/\s+/).map(Number);
-  const nodeW = (layout === "mobile" && spec.mobile?.nodeW) || spec.nodeW || 170;
+  const [, , vbW, vbH] = spec.viewBox.split(/\s+/).map(Number);
+  const nodeW = spec.nodeW ?? 170;
   const nodeH = spec.nodeH ?? 56;
 
   const placed = React.useMemo(() => {
     const map = new Map<string, Placed>();
-    for (const n of spec.nodes) {
-      const p = layout === "mobile" ? spec.mobile?.pos?.[n.id] : undefined;
-      map.set(n.id, { ...n, cx: p?.[0] ?? n.x, cy: p?.[1] ?? n.y, w: n.w ?? nodeW });
-    }
+    for (const n of spec.nodes) map.set(n.id, { ...n, cx: n.x, cy: n.y, w: n.w ?? nodeW });
     return map;
-  }, [spec, layout, nodeW]);
+  }, [spec, nodeW]);
 
   // Pause SMIL + CSS animation off-screen and in hidden tabs.
   React.useEffect(() => {
@@ -266,7 +277,7 @@ function DiagramSvg({
         if (run) svg.unpauseAnimations();
         else svg.pauseAnimations();
       } catch {
-        /* SVG not rendered (display:none layout) */
+        /* SVG not rendered (inside a display:none parent) */
       }
     };
     const io = new IntersectionObserver(([e]) => {
@@ -282,8 +293,7 @@ function DiagramSvg({
   }, [animated]);
 
   const isLit = (id: string) => !step || lit.has(id);
-
-  const edges = spec.edges.filter((e) => !e.only || e.only === layout);
+  const { lanes, rails, edges } = spec;
 
   // Edges that carry packets: the highlighted ones, or every non-dashed edge in overview.
   const packetEdges = edges.filter(
@@ -297,14 +307,13 @@ function DiagramSvg({
   const stalls = (e: DiagramEdge) => !!broken && !brokenIsOff && !e.muted && e.to === broken;
 
   const hovered = hover && hover !== broken ? placed.get(hover) : null;
-  const brokenPlaced = broken ? placed.get(broken) ?? null : null;
 
   return (
-    <div ref={wrapRef} className={cn("relative", className)} data-paused={paused || undefined}>
+    <div ref={wrapRef} className="relative" data-paused={paused || undefined}>
       <svg
         ref={svgRef}
-        viewBox={viewBox}
-        role="img"
+        viewBox={spec.viewBox}
+        role={onBreak ? "group" : "img"}
         aria-label={spec.summary}
         className="block h-auto w-full overflow-visible [&[data-paused]_*]:[animation-play-state:paused]"
         data-paused={paused || undefined}
@@ -324,10 +333,10 @@ function DiagramSvg({
         </defs>
 
         {/* Lanes (swimlanes / integration bus) */}
-        {spec.lanes && (
+        {lanes && (
           <g>
-            {spec.lanes.map((ln) => {
-              const on = isLit(`lane:${ln.id}`) || spec.nodes.some((n) => lit.has(n.id) && n.y > ln.y && n.y < ln.y + ln.h);
+            {lanes.map((ln) => {
+              const on = isLit(`lane:${ln.id}`) || [...placed.values()].some((n) => lit.has(n.id) && n.cy > ln.y && n.cy < ln.y + ln.h);
               const bus = ln.tone === "bus";
               return (
                 <g key={ln.id} className="transition-opacity duration-500" style={{ opacity: !step || on ? 1 : 0.45 }}>
@@ -356,13 +365,13 @@ function DiagramSvg({
         )}
 
         {/* Uplink rails (bus → lanes) */}
-        {spec.rails && (
+        {rails && (
           <g className="transition-opacity duration-500" style={{ opacity: !step || lit.has("rails") ? 1 : 0.25 }}>
-            {spec.rails.xs.map((x, i) => (
+            {rails.xs.map((x, i) => (
               <g key={x}>
                 <path
                   id={`rail-${uid}-${i}`}
-                  d={`M ${x} ${spec.rails!.from} L ${x} ${spec.rails!.to}`}
+                  d={`M ${x} ${rails.from} L ${x} ${rails.to}`}
                   className="stroke-brand/35"
                   strokeWidth={1}
                   strokeDasharray="2 5"
@@ -500,7 +509,11 @@ function DiagramSvg({
                 if (onBreak) {
                   setHover(null);
                   onBreak(n.id);
-                } else setHover((h) => (h === n.id ? null : n.id));
+                } else {
+                  const next = hover === n.id ? null : n.id;
+                  setHover(next);
+                  onTap(next);
+                }
               }}
               breakable={!!onBreak && !!n.failure}
             />
@@ -546,11 +559,19 @@ function DiagramSvg({
       {!mini && hovered?.note && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute z-10 w-60 -translate-x-1/2 rounded-lg border border-line bg-surface-solid px-3 py-2 text-xs leading-relaxed text-foreground shadow-xl"
-          style={{
-            left: `${(hovered.cx / vbW) * 100}%`,
-            top: `${((hovered.cy + nodeH / 2 + 8) / vbH) * 100}%`,
-          }}
+          className={cn(
+            "pointer-events-none absolute z-10 w-60 -translate-x-1/2 rounded-lg border border-line bg-surface-solid px-3 py-2 text-xs leading-relaxed text-foreground shadow-xl top-[var(--tip-top)]",
+            // the phone scroller clips what hangs below the chart, so low stages open upwards there
+            hovered.cy / vbH > 0.55 && "max-md:top-auto max-md:bottom-[var(--tip-bottom)]",
+          )}
+          style={
+            {
+              // half the tooltip's width from either edge at most, so it's never clipped
+              left: `clamp(7.5rem, ${(hovered.cx / vbW) * 100}%, calc(100% - 7.5rem))`,
+              "--tip-top": `${((hovered.cy + nodeH / 2 + 8) / vbH) * 100}%`,
+              "--tip-bottom": `${((vbH - hovered.cy + nodeH / 2 + 8) / vbH) * 100}%`,
+            } as React.CSSProperties
+          }
         >
           <span className="mb-0.5 block font-mono text-[10px] uppercase tracking-wider text-accent-text">
             {hovered.label}
@@ -563,37 +584,13 @@ function DiagramSvg({
           )}
         </div>
       )}
-
-      {/* Phones: the break panel opens beside the node (the diagram is too tall for one below it) */}
-      {panelInline && (
-        <AnimatePresence>
-          {brokenPlaced?.failure && (
-            <motion.div
-              key={brokenPlaced.id}
-              className="absolute inset-x-0 z-20"
-              style={
-                brokenPlaced.cy / vbH > 0.6
-                  ? { bottom: `${((vbH - (brokenPlaced.cy - nodeH / 2) + 10) / vbH) * 100}%`, transformOrigin: "bottom" }
-                  : { top: `${((brokenPlaced.cy + nodeH / 2 + 10) / vbH) * 100}%`, transformOrigin: "top" }
-              }
-              initial={reduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.97)" }}
-              animate={reduce ? { opacity: 1 } : { opacity: 1, transform: "scale(1)" }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.97)" }}
-              transition={{ duration: 0.22, ease: EASE_OUT }}
-              aria-live="polite"
-            >
-              <BreakPanel node={brokenPlaced} reach={hits.size} onRepair={() => onBreak?.(brokenPlaced.id)} reduce={reduce} compact />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      )}
     </div>
   );
 }
 
 /* ── break it ─────────────────────────────────────────────────────────── */
 
-/** Breadth-first over live edges: every node downstream of `from`, with its distance. */
+/** Breadth-first over live edges (not `soft` ones): every node downstream of `from`, with its distance. */
 function downstream(spec: DiagramSpec, from: string | null) {
   const out = new Map<string, number>();
   if (!from || spec.nodes.find((n) => n.id === from)?.off) return out;
@@ -601,7 +598,7 @@ function downstream(spec: DiagramSpec, from: string | null) {
   while (queue.length) {
     const [id, d] = queue.shift()!;
     for (const e of spec.edges) {
-      if (e.from !== id || e.muted || e.to === from || out.has(e.to)) continue;
+      if (e.from !== id || e.muted || e.soft || e.to === from || out.has(e.to)) continue;
       out.set(e.to, d + 1);
       queue.push([e.to, d + 1]);
     }
@@ -620,14 +617,12 @@ function BreakPanel({
   reach,
   onRepair,
   reduce,
-  compact = false,
   className,
 }: {
   node: DiagramNode;
   reach: number;
   onRepair: () => void;
   reduce: boolean;
-  compact?: boolean;
   className?: string;
 }) {
   const f = node.failure;
@@ -658,9 +653,8 @@ function BreakPanel({
   return (
     <div
       className={cn(
-        "rounded-2xl border p-4 shadow-xl backdrop-blur-md",
+        "rounded-2xl border p-4 shadow-xl backdrop-blur-md md:p-5",
         off ? "border-line-strong bg-surface-solid/95" : "border-fault/35 bg-surface-solid/95",
-        !compact && "md:p-5",
         className,
       )}
     >
@@ -676,11 +670,14 @@ function BreakPanel({
               takes down {reach} stage{reach === 1 ? "" : "s"} after it
             </span>
           )}
+          {!off && reach === 0 && f.spread && (
+            <span className="block text-[10px] normal-case tracking-normal text-muted-foreground sm:ml-2 sm:inline">{f.spread}</span>
+          )}
         </p>
         <button
           type="button"
           onClick={onRepair}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line-strong px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line-strong px-3 text-xs max-md:h-11 max-md:px-4 font-medium text-foreground transition-colors hover:bg-muted"
         >
           <Wrench className="size-3.5" aria-hidden />
           {off ? "Close" : "Repair"}
@@ -689,7 +686,7 @@ function BreakPanel({
 
       <motion.div
         key={node.id}
-        className={cn("mt-3 grid gap-3 text-sm leading-relaxed text-muted-foreground", !compact && "md:mt-4 md:grid-cols-3 md:gap-5")}
+        className="mt-3 grid gap-3 text-sm leading-relaxed text-muted-foreground md:mt-4 md:grid-cols-3 md:gap-5"
         initial={reduce ? false : { opacity: 0, transform: "translateY(6px)" }}
         animate={{ opacity: 1, transform: "translateY(0px)" }}
         transition={{ duration: 0.25, ease: EASE_OUT }}
@@ -704,7 +701,7 @@ function BreakPanel({
                 </span>
               )}
             </p>
-            <div className={cn(compact ? "text-[13px]" : "text-sm")}>{c.body}</div>
+            <div className="max-md:text-[13px]">{c.body}</div>
           </div>
         ))}
       </motion.div>
@@ -835,7 +832,7 @@ function NodeCard({
 
   return (
     <g
-      className={cn("transition-opacity duration-500", !mini && (n.note || breakable) && "cursor-pointer", breakable && "outline-none focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-brand")}
+      className={cn("transition-opacity duration-500", !mini && (n.note || breakable) && "cursor-pointer", breakable && "group/node outline-none")}
       style={{
         opacity,
         animation: anim,
@@ -859,6 +856,20 @@ function NodeCard({
           }
         : {})}
     >
+      {/* Keyboard focus ring (CSS outlines don't paint reliably on SVG groups) */}
+      {breakable && (
+        <rect
+          aria-hidden
+          x={x - 5}
+          y={y - 5}
+          width={n.w + 10}
+          height={h + 10}
+          rx={16}
+          fill="none"
+          strokeWidth={2.5}
+          className="stroke-foreground opacity-0 group-focus-visible/node:opacity-100"
+        />
+      )}
       {/* Power cut: two flickers, replayed each time it breaks */}
       <g key={broken ? "broken" : "ok"} style={broken && animated ? { animation: "diagram-powercut 0.4s steps(1, end)" } : undefined}>
       {/* Red breathing glow: one blurred outline. A small SVG blur on one card is cheap; the iOS stalls came from big full-section CSS blurs */}

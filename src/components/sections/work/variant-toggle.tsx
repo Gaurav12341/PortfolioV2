@@ -22,7 +22,7 @@ export function VariantToggle({ mode, onChange }: { mode: RagMode; onChange: (m:
           aria-checked={mode === id}
           onClick={() => onChange(id)}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors",
+            "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors max-md:min-h-11",
             mode === id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
           )}
         >

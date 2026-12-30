@@ -3,9 +3,9 @@
  * component. Keep em-dashes out of visible copy.
  */
 export const contact = {
-  heading: "Hiring for backend or AI? Let's talk.",
+  heading: "Working on backend or AI? Let's talk.",
   sub: "Pick a 30-minute slot, or reach me directly. Expect a reply within 24–48 hours.",
-  badge: "Available for Backend, AI & Full-stack roles",
+  badge: "Happy to talk backend, AI & full-stack",
 
   /**
    * Booking card illustration (night workstation). The motion layer in

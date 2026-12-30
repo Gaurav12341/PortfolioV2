@@ -149,7 +149,7 @@ export default function ContactSection() {
                         type="button"
                         aria-pressed={on}
                         onClick={() => setTopic(on ? null : t)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-[background-color,border-color,color,transform] duration-200 active:scale-[0.97] ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm max-md:min-h-11 transition-[background-color,border-color,color,transform] duration-200 active:scale-[0.97] ${
                           on
                             ? "border-brand bg-brand text-brand-fg"
                             : "border-line-strong bg-surface-solid/70 text-foreground hover:border-brand hover:text-accent-text"

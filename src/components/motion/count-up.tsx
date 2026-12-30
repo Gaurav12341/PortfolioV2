@@ -6,7 +6,7 @@ import { useReducedMotionSafe } from "@/hooks/use-reduced-motion-safe";
 
 type CountUpProps = {
   /**
-   * The final display string, e.g. "82.5%", "20s", "5+", "$0", "~82 ms".
+   * The final display string, e.g. "82.5%", "20s", "5+", "$0", "~79 ms".
    * The first number in it is animated; everything else is kept as-is.
    */
   value: string;

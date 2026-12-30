@@ -3,7 +3,9 @@
  * Numbers must come from PHASES.md §11 (verified facts) only.
  */
 export const hero = {
-  status: "Open to Backend, AI & Full-stack roles · Bengaluru",
+  status: "Building at Honeywell · 2+ years",
+  /** Follows the status; hidden on phones so the pill stays on one line. */
+  location: "Bengaluru",
   name: "Gaurav Raj",
   title: "Backend & AI Engineer",
   summary:
@@ -18,7 +20,7 @@ export const hero = {
    * "before → value label".
    */
   proof: [
-    { tag: "Production RAG", value: "150 field engineers" },
+    { tag: "Production RAG", value: "150+ field engineers" },
     { tag: "Agentic PDLC", value: "~$6K saved/release" },
     { before: "20s", value: "<3s", label: "dashboard queries" },
   ],

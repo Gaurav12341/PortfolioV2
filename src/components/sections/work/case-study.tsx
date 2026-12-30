@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ChevronDown, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import { DiagramStory } from "@/components/diagram/DiagramStory";
+import { RetryTimeline } from "@/components/diagram/RetryTimeline";
 import { BeforeAfter } from "@/components/diagram/BeforeAfter";
 import { CountUp, Reveal, RevealItem, SplitText } from "@/components/motion";
 import { workProjects, type WorkProject } from "@/content/projects";
@@ -70,12 +71,14 @@ export function CaseStudy({ project: p }: { project: WorkProject }) {
               How it works, step by step
             </h2>
             <p className="mt-3 max-w-2xl text-muted-foreground">
-              Scroll through the steps; the diagram follows. Hover or tap a stage for details.
+              Follow the steps and the diagram lights up.{" "}
+              {spec.nodes.some((n) => n.failure) ? "Click or tap any stage to break it and see what fails after it." : "Hover or tap a stage for details."}
             </p>
           </Reveal>
           <div className="mt-8">
             <DiagramStory spec={spec} toolbar={p.variants ? <VariantToggle mode={mode} onChange={setMode} /> : undefined} />
           </div>
+          {p.retryDemo && <RetryTimeline className="mt-6 max-w-2xl" />}
         </section>
 
         {/* Impact */}

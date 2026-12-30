@@ -36,7 +36,10 @@ export default function Hero() {
             style={{ "--d": "0s" } as React.CSSProperties}
           >
             <TomoeMark className="size-3.5" />
-            {hero.status}
+            <span>
+              {hero.status}
+              <span className="hidden sm:inline"> · {hero.location}</span>
+            </span>
           </p>
 
           {/* The nameplate gets the full container width (the text column below

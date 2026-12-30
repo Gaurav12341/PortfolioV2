@@ -2,6 +2,18 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Touch screens (no hover) */
+@custom-variant touch {
+  @media (hover: none) {
+    @slot;
+  }
+}
+/* Phones held sideways: wide but very low */
+@custom-variant sideways {
+  @media (min-width: 640px) and (max-width: 1023px) and (max-height: 500px) {
+    @slot;
+  }
+}
 /* Short phone screens (e.g. iPhone SE 1st gen, 320×568): tighten tall overlays */
 @custom-variant short {
   @media (max-width: 767px) and (max-height: 640px) {
@@ -272,7 +284,30 @@
   100% { opacity: 0.3; }
   50% { opacity: 1; }
 }
-/* "Break me" nudge on the SupportRAG diagram */
+/* Work Projects: switching slides (work-showcase.tsx). --dir: 1 forward, -1 back */
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(calc(var(--dir) * 72px)); }
+}
+@keyframes slide-out {
+  from { opacity: 1; visibility: visible; }
+  to { opacity: 0; visibility: hidden; transform: translateX(calc(var(--dir) * -56px)); }
+}
+@keyframes slide-item {
+  from { opacity: 0; transform: translateX(calc(var(--dir) * 28px)); }
+}
+@keyframes step-fill {
+  from { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slide-in { animation: slide-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.12s backwards; }
+  .slide-out { animation: slide-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards; }
+  .slide-in .slide-items > * { animation: slide-item 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards; }
+  .slide-in .slide-items > :nth-child(2) { animation-delay: 0.25s; }
+  .slide-in .slide-items > :nth-child(3) { animation-delay: 0.3s; }
+  .slide-in .slide-items > :nth-child(4) { animation-delay: 0.35s; }
+  .slide-in .slide-items > :nth-child(n + 5) { animation-delay: 0.4s; }
+}
+/* "Break me" nudge on breakable diagrams */
 @keyframes diagram-nudge {
   0% { opacity: 0.9; transform: scale(1); }
   70%,
@@ -498,6 +533,208 @@ html.kunai-scroll::-webkit-scrollbar {
   will-change: transform, opacity;
 }
 
+/* ── Hologram: the demo video lifted out of the page (media/DemoVideo.tsx) ──
+   The stage is a popover, so it sits in the browser's top layer above every
+   section without the <video> moving in the page (moving it would restart it).
+   `.holo-room` holds a landscape scene; on an upright phone the whole room is
+   turned 90°, so the picture gets the long side of the screen.
+   Sizes: the picture takes ~78% of the width, or what the height allows.
+   media/hologram.tsx draws the picture and moves `.holo-float` (data-view="gl");
+   without WebGL the video itself shows, under plain CSS lines (data-view="dom"). */
+.holo-stage {
+  --room-w: 100vw;
+  --room-h: 100dvh;
+  --holo-bar: 3rem;
+  --holo-w: min(calc(var(--room-w) * 0.78), calc((var(--room-h) * 0.92 - var(--holo-bar)) * 16 / 9));
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
+  color: #f2eef0;
+  background: none;
+}
+/* The page stays just visible: it is what the picture floats in front of. Dark enough that its
+   accent colour doesn't show around the hologram */
+.holo-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(4 5 7 / 0.97);
+}
+/* The site's own cursor is an element under the top layer, so bring the native one back here */
+html.has-custom-cursor .holo-stage[popover],
+html.has-custom-cursor .holo-stage[popover] * {
+  cursor: auto;
+}
+html.has-custom-cursor .holo-stage[popover] :is(button, video, [role="slider"]) {
+  cursor: pointer;
+}
+.holo-room {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--room-w);
+  height: var(--room-h);
+  translate: -50% -50%;
+  perspective: 1300px;
+}
+.holo-float {
+  position: relative;
+  width: var(--holo-w);
+  will-change: transform;
+}
+/* wider than the room, so its edges never show when the pane turns or shrinks */
+.holo-field {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--room-w) * 1.25);
+  height: calc(var(--room-h) * 1.25);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.holo-field > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* the video is the hologram's texture: it plays on unseen */
+.holo-stage[data-view="gl"] video {
+  opacity: 0;
+}
+/* no box of their own: the controls lie on the hologram's screen, darker only around them */
+.holo-bar {
+  border: 0;
+  background: radial-gradient(closest-side, rgb(11 10 13 / 0.6), transparent);
+}
+/* Without WebGL: a soft sheet of cool light behind, and the video fades out at its edges */
+.holo-stage[data-view="dom"] .holo-float::before {
+  content: "";
+  position: absolute;
+  inset: 5%;
+  border-radius: 2rem;
+  background: rgb(6 26 34 / 0.8);
+  box-shadow: 0 0 70px 50px rgb(6 26 34 / 0.8);
+}
+.holo-stage[data-view="dom"] video {
+  mix-blend-mode: screen; /* its black turns see-through, so the sheet shows there */
+}
+.holo-stage[data-view="dom"] :is(video, .holo-glass) {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent), linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent), linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.holo-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(110 210 240 / 0.08) 0 1px, transparent 1px 3px);
+}
+
+/* Upright phones: turn the room, so it reads like a phone held sideways (upright, the
+   picture could be no bigger than it already is in the page). Tablets have the space. */
+@media (orientation: portrait) and (hover: none) and (max-width: 600px) {
+  .holo-stage {
+    --room-w: 100dvh;
+    --room-h: 100vw;
+  }
+  .holo-room {
+    rotate: 90deg;
+  }
+}
+/* Tablets and narrow desktop windows: no turning, so use more of the width */
+@media (orientation: portrait) and (min-width: 601px), (orientation: portrait) and (hover: hover) {
+  .holo-stage {
+    --holo-w: calc(var(--room-w) * 0.92);
+  }
+}
+
+@keyframes holo-fade {
+  from { opacity: 0; }
+}
+/* the glitch of the version without WebGL: still for 7 s, then half a second of jumps */
+@keyframes holo-glitch {
+  0%, 93%, 100% { transform: none; }
+  94% { transform: translateX(-1.6%) skewX(-2deg); }
+  95% { transform: translateX(1.2%); }
+  96% { transform: none; }
+  97% { transform: translateX(0.9%) skewX(1.5deg); }
+  98% { transform: translateX(-0.6%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .holo-stage[data-holo="on"]::before {
+    animation: holo-fade 0.35s ease-out;
+  }
+  /* until the hologram is up, the video waits in its place in the page (data-home), or unseen */
+  .holo-stage[data-holo]:not([data-view]) :is(.holo-bar, .holo-float:not([data-home])) {
+    opacity: 0;
+  }
+  /* the controls arrive once the picture is out */
+  .holo-stage[data-view="gl"] .holo-bar {
+    animation: holo-fade 0.25s ease-out 0.5s backwards;
+  }
+  .holo-stage[data-view="dom"] .holo-float {
+    transition: transform 0.45s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.2s ease-out;
+  }
+  .holo-stage[data-view="dom"] :is(video, .holo-glass) {
+    animation: holo-glitch 7.5s step-end infinite;
+  }
+  .holo-stage[data-holo="off"]::before {
+    opacity: 0;
+    transition: opacity 0.36s ease-out;
+  }
+  .holo-stage[data-holo="off"] .holo-bar {
+    opacity: 0;
+    transition: opacity 0.1s ease-out;
+  }
+  .holo-stage[data-holo="off"][data-view="dom"] .holo-float {
+    opacity: 0;
+    transform: scale(0.85);
+    transition: opacity 0.2s ease-out, transform 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+/* ── Loading skeleton of the stuck dashboard (about/scene-dashboard.tsx) ────
+   One band of light crosses the whole card, seen only through the blocks. Every
+   block runs the same sweep, pulled back by its own place in the card (--x, 0–1),
+   so the band lines up from block to block. Loops for as long as it "loads". */
+.skeleton-card {
+  container-type: inline-size;
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--x, 0) * -100cqw);
+  width: 46cqw;
+  background: linear-gradient(100deg, transparent 15%, rgb(255 255 255 / 0.42) 50%, transparent 85%);
+  transform: translateX(-46cqw);
+}
+[data-live] .skeleton::after {
+  animation: skeleton-sweep 1.5s linear infinite;
+}
+@keyframes skeleton-sweep {
+  to { transform: translateX(118cqw); }
+}
+
 /* ── View-transition theme switch ──────────────────────────────────────── */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -516,3 +753,4 @@ html.kunai-scroll::-webkit-scrollbar {
     scroll-behavior: auto !important;
   }
 }
+
