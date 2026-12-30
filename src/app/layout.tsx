@@ -91,6 +91,10 @@ export default function RootLayout({
       <head>
         {/* Decides before first paint whether the intro plays (once per session) */}
         <script dangerouslySetInnerHTML={{ __html: introBootScript }} />
+        {/* No JavaScript at all: nothing would lift the intro or reveal the sections, so start without either */}
+        <noscript>
+          <style>{"#intro-preloader{display:none}[data-reveal],[data-word]{opacity:1!important;transform:none!important}"}</style>
+        </noscript>
         <StructuredData />
       </head>
       <body className="antialiased" id="top">

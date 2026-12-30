@@ -374,6 +374,18 @@
 html[data-intro="skip"] #intro-preloader {
   display: none;
 }
+/* The scripts never came: the curtain lifts without them, with the loader's own exit */
+html[data-intro="failed"] #intro-preloader {
+  animation: intro-lift 1.1s cubic-bezier(0.76, 0, 0.24, 1) 0.15s forwards;
+}
+@keyframes intro-lift {
+  to { transform: translateY(-100vh); visibility: hidden; }
+}
+/* ...and nothing would reveal the sections either: show them as they are (same rule for no JavaScript in layout.tsx) */
+html[data-intro="failed"] :is([data-reveal], [data-word]) {
+  opacity: 1 !important;
+  transform: none !important;
+}
 html.is-intro {
   overflow: hidden;
 }

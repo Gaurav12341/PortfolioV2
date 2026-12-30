@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CONTACT_EMAIL } from "@/lib/constants";
+import { TRAP_FIELD } from "@/lib/spam-guard";
 import { Sparkle } from "@/components/common/sparkle";
 
 const schema = z.object({
@@ -57,7 +58,9 @@ export default function CollabModal({ isOpen, onClose }: Props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState<null | "failed" | "wait">(null);
+  /** The trap field: only a bot fills it in. */
+  const trapRef = useRef<HTMLInputElement>(null);
 
   const {
     register,
@@ -80,7 +83,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key !== "Tab" || !dialogRef.current) return;
-      const items = [...dialogRef.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input, textarea")];
+      const items = [...dialogRef.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not([tabindex='-1']), textarea")];
       if (!items.length) return;
       const at = document.activeElement as HTMLElement;
       const edge = e.shiftKey ? items[0] : items[items.length - 1];
@@ -107,7 +110,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
     if (!isOpen) {
       const t = setTimeout(() => {
         setIsSuccess(false);
-        setSubmitError(false);
+        setSubmitError(null);
         reset();
         setSelectedType("");
         setIsSubmitting(false);
@@ -118,20 +121,20 @@ export default function CollabModal({ isOpen, onClose }: Props) {
 
   const onSubmit = async (data: FormData) => {
     setIsSubmitting(true);
-    setSubmitError(false);
+    setSubmitError(null);
     try {
       const res = await fetch("/api/collab", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, projectType: selectedType }),
+        body: JSON.stringify({ ...data, projectType: selectedType, [TRAP_FIELD]: trapRef.current?.value ?? "" }),
       });
       if (res.ok) {
         setIsSuccess(true);
       } else {
-        setSubmitError(true);
+        setSubmitError(res.status === 429 ? "wait" : "failed");
       }
     } catch {
-      setSubmitError(true);
+      setSubmitError("failed");
     } finally {
       setIsSubmitting(false);
     }
@@ -442,6 +445,11 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                         transition={{ duration: 0.35 }}
                         noValidate
                       >
+                        {/* Trap for bots: out of sight, out of the tab order and hidden from screen readers */}
+                        <div aria-hidden="true" className="absolute left-[-9999px] top-0 size-px overflow-hidden">
+                          <input ref={trapRef} type="text" name={TRAP_FIELD} tabIndex={-1} autoComplete="off" />
+                        </div>
+
                         {/* ── NAME ── */}
                         <motion.div
                           className="mb-7"
@@ -619,7 +627,11 @@ export default function CollabModal({ isOpen, onClose }: Props) {
                             style={{ ...errorStyle, marginBottom: "12px" }}
                             role="alert"
                           >
-                            ↳ Something went wrong. Please try again, or email {CONTACT_EMAIL}.
+                            ↳{" "}
+                            {submitError === "wait"
+                              ? "That's a lot of messages in a short time. Please wait ten minutes, or email "
+                              : "Something went wrong. Please try again, or email "}
+                            {CONTACT_EMAIL}.
                           </motion.p>
                         )}
 
