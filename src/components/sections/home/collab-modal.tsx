@@ -254,8 +254,9 @@ export default function CollabModal({ isOpen, onClose }: Props) {
               />
             ))}
 
-            {/* Scrollable wrapper */}
-            <div className="relative z-10 h-full overflow-y-auto flex flex-col">
+            {/* Scrollable wrapper. data-lenis-prevent: Lenis is stopped while the form is open, and a
+                stopped Lenis cancels every swipe and wheel turn it isn't told to leave alone */}
+            <div data-lenis-prevent className="relative z-10 h-full overflow-y-auto overscroll-contain flex flex-col">
               {/* ── HEADER ── */}
               <motion.header
                 className="flex items-center justify-between px-8 md:px-16 pt-8 pb-5 shrink-0"
@@ -330,7 +331,7 @@ export default function CollabModal({ isOpen, onClose }: Props) {
               />
 
               {/* ── BODY ── */}
-              <div className="flex-1 flex flex-col lg:flex-row px-8 md:px-16 py-10 lg:py-0 gap-10 lg:gap-0 min-h-0">
+              <div className="flex-1 flex flex-col lg:flex-row px-8 md:px-16 py-10 lg:py-0 gap-10 lg:gap-0">
                 {/* ── LEFT — Typography ── */}
                 <div className="lg:w-[40%] flex flex-col justify-center lg:py-16 lg:pr-14">
                   <motion.p
